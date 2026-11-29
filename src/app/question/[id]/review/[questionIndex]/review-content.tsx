@@ -3,7 +3,7 @@
 import { resolveBackTarget } from "@/lib/practice-entry"
 import * as React from "react"
 import { useRouter } from "next/navigation"
-import { Award, ChevronLeft, FileDown, FileText, SquarePen } from "lucide-react"
+import { Award, ChevronLeft, FileDown, FileText, RotateCcw, SquarePen } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
 import { MDXRemote, type MDXRemoteSerializeResult } from "next-mdx-remote"
 import { useMDXComponents, MathInput2Provider } from "@/mdx-components"
@@ -322,6 +322,20 @@ export function ReviewContent({ data, basePath }: ReviewContentProps) {
                             <FileText className="size-4" />
                             <span className="hidden md:inline">单题 PDF</span>
                         </a>
+                    </Button>
+                    {/* 右上角「重新练习」：回到本题组作答页重新做一遍（不受本次作答/复习状态影响） */}
+                    <Button
+                        asChild
+                        size="sm"
+                        variant="outline"
+                        className="shrink-0 gap-1"
+                        title="重新做一遍这个题组"
+                        aria-label="重新练习这个题组"
+                    >
+                        <Link href={`/question/${questionGroup.id}`}>
+                            <RotateCcw className="size-4" />
+                            <span className="hidden sm:inline">重新练习</span>
+                        </Link>
                     </Button>
                 </div>
             </header>
