@@ -17,9 +17,19 @@ import {
   QUESTION_NULLABLE_FIELDS,
   readJsonObject,
 } from "@/lib/question-bank-validate"
+import { regradeQuestionAcrossGroups, type RegradeQuestionAutoResult } from "@/lib/regrade"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
+
+/**
+ * 改动会影响判分的单题字段。
+ *
+ * 这些字段之一被改后，若该题在其所属题组里是**客观题**，就自动重算它的所有历史作答
+ * （答案 / 分值 / 选项 / 题型都会改变「按最新参考答案确定性判分」的结果）。主观题不自动重评，
+ * 见 regrade.ts 的 regradeQuestionAcrossGroups —— 那类题改完答案后，靠记录页「重新评阅」按钮。
+ */
+const GRADING_FIELDS = new Set(["answer", "questionType", "score", "options"])
 
 interface GroupScoreUpdate {
   groupId: string
@@ -146,7 +156,27 @@ export async function PATCH(
       return updated
     })
 
-    return NextResponse.json({ success: true, data: { question, changed } })
+    // 判分相关字段变化 → 自动重算该题所有历史作答（仅客观题；主观题跳过，不自动重评）。
+    // 这在题目更新事务提交之后做：即使重评失败，答案也已经保存（会在响应里带 warning）。
+    const gradingChanged = changed.some((field) => GRADING_FIELDS.has(field))
+    let regrade: RegradeQuestionAutoResult | null = null
+    if (gradingChanged) {
+      regrade = await regradeQuestionAcrossGroups(id)
+      console.log(
+        `[admin-question] 修改单题 ${id} 后自动重评：groups=${regrade.groups} ` +
+          `changed=${regrade.objectiveChanged} unchanged=${regrade.objectiveUnchanged} ` +
+          `skippedSubjectiveGroups=${regrade.skippedSubjectiveGroups} failed=${regrade.failed.length}`,
+      )
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        question,
+        changed,
+        ...(regrade ? { regrade } : {}),
+      },
+    })
   } catch (error) {
     console.error("管理员修改单题失败:", error)
     return NextResponse.json({ success: false, error: "保存失败" }, { status: 500 })

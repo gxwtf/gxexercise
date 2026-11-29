@@ -21,7 +21,7 @@ import { prisma } from "@/lib/prisma"
 import { isAnswerCorrect, isCaseSensitiveAnswer } from "@/lib/answer-check"
 import { isImageAnswer, isReferenceAnswerRequired, isSubjectiveQuestion, isUngradedQuestion } from "@/lib/excellent-answer-rules"
 import { aggregatePickOne, isPickOneMode } from "@/lib/pick-one"
-import { getGradingPrompt } from "@/lib/grading-prompts"
+import { getGradingPrompt, hasGradingPrompt } from "@/lib/grading-prompts"
 
 /** 一次最多指定的作答记录数（作答详情页里勾选的那几份） */
 export const REGRADE_MAX_GROUPS = 20
@@ -192,7 +192,7 @@ function planQuestion(input: PlanInput): PlannedQuestion {
   })
 
   // ① 画图/补图题：参考答案是图片，或参考答案为空 —— 无法按文字判分，保持原状态。
-  //    语文大作文放行：它的 answer 是历史脏数据，v1.5 判分只用题干 + 学生作文，
+  //    作文类（语文大作文 / 英语作文）放行：判分只用题干 + 学生作文，与参考答案无关；
   //    与提交接口（group / test-paper）同口径，见 isReferenceAnswerRequired。
   if (isReferenceAnswerRequired(groupType) && (isImageAnswer(correctAnswer) || !correctAnswer.trim())) {
     return build("skipped", before, "参考答案是图片或为空，无法按文字重判，保持原状态", undefined)
@@ -364,6 +364,11 @@ async function regradeOne(target: RegradeTarget): Promise<RegradeGroupResult | n
     totalNum: groupSubmission.totalNum,
   }
 
+  // 是否把这道作答「重新排队交 AI 批改」了：若至少有一道小题被 requeue，
+  // 说明本次重评是按最新标准把它重新送去批改 —— 记录页的「重新评阅」按钮据此消失
+  // （否则按钮会一直在：题目 updatedAt 仍晚于 createdAt，纯时间判断永远成立）。
+  const anyRequeued = planned.some((p) => p.result.outcome === "requeued")
+
   // 写库 + 聚合回算放同一个事务：要么这份作答整体重算完，要么什么都不改
   const afterGroup = await prisma.$transaction(async (tx) => {
     for (const plan of planned) {
@@ -398,6 +403,8 @@ async function regradeOne(target: RegradeTarget): Promise<RegradeGroupResult | n
         isCorrect: (next.totalNum ?? 0) > 0 ? next.correctNum === next.totalNum : null,
         correctNum: next.correctNum,
         totalNum: next.totalNum,
+        // 有小题被重新排队（主观题按新标准重新交 AI 批改）时，记录本次重评时间
+        ...(anyRequeued ? { regradedAt: new Date() } : {}),
       },
     })
 
@@ -478,4 +485,119 @@ export async function runRegrade(targets: RegradeTarget[]): Promise<RegradeRun> 
 export async function regradeSubmissions(targets: RegradeTarget[]): Promise<RegradeGroupResult[]> {
   const run = await runRegrade(targets)
   return run.groups
+}
+
+/**
+ * 管理员修改客观题答案后，自动重算该题的所有历史作答（含题组聚合、套卷总分）。
+ *
+ * 口径：只重算「该题在该题组里是客观题」的作答 —— 主观题（有 AI 批改提示词 / 不批阅的题型）
+ * 改完答案**不默认重新评分**（靠记录页「重新评阅」按钮让学生主动重新排队交 AI 批改），
+ * 这里对这类题组一律跳过。这样「客观题自动重评、主观题不自动重评」在题组维度各自成立。
+ *
+ * 实现：查出该题所有作答 → 按所属题组提交去重 → 只对客观题组提交调用 runRegrade
+ * （逐题按最新答案重算 + 题组聚合 + 套卷总分回算，与管理员手动「重评」同一套代码）。
+ */
+export interface RegradeQuestionAutoResult {
+  /** 实际被重算的题组提交数（只含客观题组） */
+  groups: number
+  /** 分数 / 对错发生变化的作答数 */
+  objectiveChanged: number
+  /** 分数未变的作答数 */
+  objectiveUnchanged: number
+  /** 因该题是主观题而跳过、不自动重评的题组提交数 */
+  skippedSubjectiveGroups: number
+  /** 重算失败的题组提交（通常不会发生；出问题时前端要能看到） */
+  failed: RegradeFailure[]
+  /** 整批重算抛异常时的提示（此时其它字段都是 0） */
+  error?: string
+}
+
+export async function regradeQuestionAcrossGroups(
+  questionId: string,
+): Promise<RegradeQuestionAutoResult> {
+  const rows = await prisma.questionSubmission.findMany({
+    where: { questionId },
+    select: {
+      groupSubmissionId: true,
+      question: { select: { questionType: true } },
+      groupSubmission: { select: { questionGroup: { select: { questionType: true } } } },
+    },
+  })
+
+  const targets: RegradeTarget[] = []
+  let skippedSubjectiveGroups = 0
+  const seen = new Set<string>()
+  for (const row of rows) {
+    const groupSubmissionId = row.groupSubmissionId
+    if (!groupSubmissionId || seen.has(groupSubmissionId)) continue
+    seen.add(groupSubmissionId)
+    const groupType = row.groupSubmission?.questionGroup?.questionType ?? ""
+    // 该题在该题组里是主观题 → 不自动重评（把这次「重评」交给记录页的「重新评阅」按钮）
+    if (isSubjectiveQuestion(row.question.questionType, groupType)) {
+      skippedSubjectiveGroups++
+      continue
+    }
+    targets.push({ groupSubmissionId, questionIds: [questionId] })
+  }
+
+  if (targets.length === 0) {
+    return { groups: 0, objectiveChanged: 0, objectiveUnchanged: 0, skippedSubjectiveGroups, failed: [] }
+  }
+
+  try {
+    const run = await runRegrade(targets)
+    let objectiveChanged = 0
+    let objectiveUnchanged = 0
+    for (const group of run.groups) {
+      for (const question of group.questions) {
+        if (question.outcome === "objective-changed") objectiveChanged++
+        else if (question.outcome === "objective-unchanged") objectiveUnchanged++
+      }
+    }
+    return {
+      groups: run.groups.length,
+      objectiveChanged,
+      objectiveUnchanged,
+      skippedSubjectiveGroups,
+      failed: run.failed,
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(`[regrade] 客观题 ${questionId} 自动重评失败:`, error)
+    return {
+      groups: 0,
+      objectiveChanged: 0,
+      objectiveUnchanged: 0,
+      skippedSubjectiveGroups,
+      failed: [],
+      error: message,
+    }
+  }
+}
+
+/**
+ * 该题组提交是否「按旧标准评的分」—— 记录页据此展示「重新评阅」按钮。
+ *
+ * 判据（与需求一致，纯函数）：
+ *  1) 题组类型有 AI 批改提示词（`hasGradingPrompt`，否则重评也没有意义）；
+ *  2) 组内至少有一道小题的 updatedAt 晚于「最近一次重评时间」：
+ *     参照 = max(createdAt, regradedAt)。答案 / 标准在本次作答之后又被改过，
+ *     那这次作答很可能是按旧标准评的。
+ *
+ * 注意这是纯比较，**不查库**；调用方（记录页 / 重新评阅接口）需要自己把题组里每道小题的
+ * updatedAt 传进来。`hasGradingPrompt` 判定组类型，`isSubjectiveQuestion` 判单题是否主观，
+ * 两者用途不同：这里的按钮只对「能重新交 AI 批改」的题组出现。
+ */
+export function isSubmissionOldStandard(
+  groupType: string,
+  submissionCreatedAt: Date,
+  submissionRegradedAt: Date | null,
+  questionUpdatedAts: Date[],
+): boolean {
+  if (!hasGradingPrompt(groupType)) return false
+  const ref = Math.max(
+    submissionCreatedAt.getTime(),
+    submissionRegradedAt ? submissionRegradedAt.getTime() : 0,
+  )
+  return questionUpdatedAts.some((t) => t.getTime() > ref)
 }

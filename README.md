@@ -220,7 +220,7 @@ src/
 | 客观题 | 按**最新参考答案** + 现行判分规则（`answer-check.ts`：大小写 / 全角 / 分隔符）重算，分数与对错改了才写库 |
 | 有批改提示词的主观题 | 清空分数与旧评语、状态回到 `pending`，由 GradingWorker 在 10 秒轮询里重新交 AI 批改（页面 20 秒后自动再刷新一次） |
 | 主观题但未作答 | 按提交接口同口径记 0 分 / 已批阅 |
-| 参考答案是图片或为空、不批阅题型（语文微写作 / 数学解答 / 物理计算）、无提示词配置的题型 | **保持原状态**（`skipped`），不抹分数 |
+| 参考答案是图片或为空、不批阅题型（语文微写作 / 数学解答 / 物理计算）、无提示词配置的题型 | **保持原状态**（`skipped`），不抹分数（作文类除外：语文大作文 / 英语作文不读参考答案，正常重新排队） |
 
 重评完会一并回算：题组提交的得分 / 正确题数 / 是否全对（任选一题板块仍按「得分最高的那一题」），
 以及套卷提交的整卷总分。接口是 `POST /api/admin/submissions/regrade`（body `{ groupSubmissionIds: [id] }`
@@ -230,6 +230,18 @@ src/
 批量扫历史数据的离线工具是 [fix-answer-grading.ts](scripts/fix-answer-grading.ts)（默认 dry-run），
 它只处理客观题、不排队 AI；需要精确到「某一份 / 某个题组」时用上面的按钮。
 回归脚本：[regrade-check.ts](scripts/test/regrade-check.ts)（只连测试库，末行 PASS/FAIL）。
+
+### 客观题答案改动 → 自动重算（题目管理）+ 主观题「重新评阅」
+
+在**管理 → 题库管理 → 某题组 → 单题**里改「答案 / 分值 / 题型 / 选项」时，若该题在其所属题组里是
+**客观题**，保存后会自动重算它的所有历史作答（含题组聚合、套卷总分），实现见 [regrade.ts](src/lib/regrade.ts)
+的 `regradeQuestionAcrossGroups`，与管理员手动重评同一套判分口径；前端会 toast 告诉管理员重算了多少份。
+
+主观题（有 AI 批改提示词 / 不批阅的题型）改答案**不自动重评**。它的标准变化后，学生记录页 `/records`
+按「组内小题最新 updatedAt 是否晚于 max(作答 createdAt, 最近重评 regradedAt)」判定该作答是否按**旧标准**
+评的分，若是则在该行显示 **「重新评阅」** 按钮：点击后**保留原答案内容**，把这条作答重新排队交 AI
+按最新标准批改（`POST /api/submissions/regrade`，只对登录者自己的作答生效，重复点击会被 400 拦下）。
+重评会写入 `QuestionGroupSubmission.regradedAt`（2026-11 新增列），使按钮消失、避免重复点击。
 
 ### 阅读表达（40-43）的判分口径
 
@@ -249,6 +261,21 @@ src/
 回归：`pnpm check:reading`（[scripts/check-reading-expression.mts](scripts/check-reading-expression.mts)）会串行跑 12 条样例
 （含 40/41 的四个算例、42 的划线/修改组合、43 的完整段落 / 首句截断 / 碎片 / 超字数），有 FAIL 时退出码为 1。
 提示词 `.md` 是**运行时按 `process.cwd()` 读取**，改完重启服务即可生效；`config.json` 是打包进产物，改它必须重新 `pnpm build`。
+
+### 英语作文（en-writing）的判分口径
+
+提示词在 [en-writing/prompt.md](src/lib/grading-prompts/en-writing/prompt.md)，三维度（内容 / 语言 / 结构）
+按满分 `{maxScore}` 分配，模型直接给分（不像阅读表达那样程序复算）。几条容易踩的运行时口径：
+
+| 事项 | 口径 |
+| --- | --- |
+| 参考答案 | **不参与判分**。prompt.md 只有 `{stem}` / `{userAnswer}` / `{maxScore}`，没有 `{correctAnswer}`；2026-11 之后新录入的题组也不附参考范文（`Question.answer` 为空串）。三处「参考答案是图片或为空 → skipped」的前置判断因此必须放行 `en-writing`（[isReferenceAnswerRequired()](src/lib/excellent-answer-rules.ts) 的 `REFERENCE_FREE_TYPES`）—— 否则提交即 `skipped`、无分无评语，回顾页只显示「不判分」（**2026-11-11 / 11-18 实际发生过 3 次，2026-11-19 修复**） |
+| 称呼与落款 | 书信/邮件的 `Dear Jim,` / `Yours, Li Hua` **不是评分点**：写了不加分、不写不扣分，也不在评语里要求补写 |
+| 词数 | 不是硬指标：题目要求「不少于 100 词」时 100–160 词都合格，180 词左右同样不扣分；只有明显过短（< 约 70%）才在「内容」维度扣分，最多 2 分 |
+| 字数 / 输入 | 提交后走 `pending` → GradingWorker（10 秒一轮）判分，单篇 `max_tokens = 4096`；作文只给 AI 批改，**不排 `/api/ai/retry-pending`**（同步批量会撞 nginx 60s 超时） |
+
+回归：`pnpm check:answers`（[scripts/check-answer-case.mjs](scripts/check-answer-case.mjs) 第 8 节）守着
+「作文类不要求参考答案」这条口径。
 
 ### 语文大作文（chinese-essay）的 AI 批改口径（v1.5，2026-11 上线）
 

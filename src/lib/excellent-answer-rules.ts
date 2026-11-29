@@ -42,21 +42,38 @@ export function isUngradedQuestion(groupType: string): boolean {
 }
 
 /**
+ * 判分**不依赖**参考答案（`Question.answer`）的作文类题型。
+ *
+ * 判据是「批改提示词里到底读不读 `{correctAnswer}`」，不是「题型名字像不像作文」：
+ * - `chinese-essay`：v1.5 只用「题干 + 学生作文」，且 answer 是历史脏数据（文言文参考译文 /
+ *   默写答案 / 「略」），见 essay-score.ts；
+ * - `en-writing`：`grading-prompts/en-writing/prompt.md` 只有 `{stem}` / `{userAnswer}` /
+ *   `{maxScore}`，压根没有 `{correctAnswer}`。
+ *
+ * 中文别名兜一层：`getGradingPrompt` 的 normalizeType 会把「语文作文 / 中文写作 / 大作文」
+ * 归一成 chinese-essay，把「英文写作 / 英语作文 / 作文」归一成 en-writing；若某个题组真的
+ * 存的是中文类型名，前置判断也必须同样放行，否则「Worker 能判、提交接口却 skip」两边口径打架。
+ */
+const REFERENCE_FREE_TYPES = new Set([
+  "chinese-essay", "语文作文", "中文写作", "大作文",
+  "en-writing", "英文写作", "英语作文", "作文",
+])
+
+/**
  * 该题型判分是否**依赖**题目里的参考答案（`Question.answer`）。
  *
  * 提交接口 / 重评 / Worker 都有一条前置判断：「参考答案是图片或为空 → skipped，
- * 不判分」。这条判断对语文大作文必须**放行**，原因是它的 answer 字段是历史脏数据：
- * 实测有题组把文言文参考译文、默写答案（2017 组「爽籁发而清风生…」）、甚至「略」
- * 塞进了作文题的 answer，而 v1.5 判分只用「题干 + 学生作文」，与 answer 无关。
- * 若不放行，新录入的、answer 为空的作文题会在提交时被直接置为 skipped（永远不出分）。
+ * 不判分」。作文类（语文大作文 / 英语作文）必须**放行**：
+ * - 语文大作文的 answer 是历史脏数据，v1.5 判分只用「题干 + 学生作文」；
+ * - 英语作文的提示词完全不读参考答案，而 **2026-11 之后新录入的英语作文题组不再附参考范文**
+ *   （`Question.answer` 是空串）。2026-11-11 / 11-18 实测有 3 次英语作文提交因此被提交接口
+ *   直接写成 `skipped`、无分数无评语，回顾页只显示「不判分」—— 学生看到的就是
+ *   「题库英语作文不判分」。放行后它们走 `pending` → GradingWorker → AI 判分。
  *
- * 其余题型（客观题 / 填空 / 阅读表达 / 英语作文 / 各科大题）都靠参考答案判分，保持原口径。
+ * 其余题型（客观题 / 填空 / 阅读表达 / 各科大题）都靠参考答案判分，保持原口径。
  */
 export function isReferenceAnswerRequired(groupType: string): boolean {
-  const t = (groupType || "").trim()
-  // 中文别名兜一层：Worker 取提示词时会把「语文作文 / 中文写作 / 大作文」归一成 chinese-essay，
-  // 若某个题组真的存的是中文类型名，前置判断也必须同样放行，否则两边口径又对不上。
-  return !(t === "chinese-essay" || t === "语文作文" || t === "中文写作" || t === "大作文")
+  return !REFERENCE_FREE_TYPES.has((groupType || "").trim())
 }
 
 interface ExcellentRatio {

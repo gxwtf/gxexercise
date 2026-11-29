@@ -28,32 +28,36 @@ interface RecordsFilterProps {
   keyword: string
   sort: string
   pendingOnly: boolean
+  wrongOnly: boolean
   subjects: string[]
 }
 
-/** 记录页筛选：学科（shadcn Select，只能手动选）+ 关键词 + 排序 + 只看未批改 */
-export function RecordsFilter({ subject, keyword, sort, pendingOnly, subjects }: RecordsFilterProps) {
+/** 记录页筛选：学科（shadcn Select，只能手动选）+ 关键词 + 排序 + 只看未批改 + 只看错题 */
+export function RecordsFilter({ subject, keyword, sort, pendingOnly, wrongOnly, subjects }: RecordsFilterProps) {
   const router = useRouter()
   const [sub, setSub] = React.useState(subject)
   const [kw, setKw] = React.useState(keyword)
   const [sortValue, setSortValue] = React.useState(sort)
   const [pending, setPending] = React.useState(pendingOnly)
+  const [wrong, setWrong] = React.useState(wrongOnly)
 
-  const push = (next: { subject?: string; keyword?: string; sort?: string; pending?: boolean }) => {
+  const push = (next: { subject?: string; keyword?: string; sort?: string; pending?: boolean; wrong?: boolean }) => {
     const s = next.subject ?? sub
     const k = next.keyword ?? kw
     const so = next.sort ?? sortValue
     const pe = next.pending ?? pending
+    const wr = next.wrong ?? wrong
     const params = new URLSearchParams()
     if (s && s !== "all") params.set("subject", s)
     if (k.trim()) params.set("q", k.trim())
     if (so && so !== "time_desc") params.set("sort", so)
     if (pe) params.set("pending", "1")
+    if (wr) params.set("wrong", "1")
     const qs = params.toString()
     router.push(qs ? `/records?${qs}` : "/records")
   }
 
-  const hasFilter = sub !== "all" || kw.trim().length > 0 || sortValue !== "time_desc" || pending
+  const hasFilter = sub !== "all" || kw.trim().length > 0 || sortValue !== "time_desc" || pending || wrong
 
   return (
     <div className="mb-6 space-y-3">
@@ -130,6 +134,21 @@ export function RecordsFilter({ subject, keyword, sort, pendingOnly, subjects }:
           </Label>
         </div>
 
+        <div className="flex items-center gap-2">
+          <Checkbox
+            id="wrong-only"
+            checked={wrong}
+            onCheckedChange={(v) => {
+              const next = Boolean(v)
+              setWrong(next)
+              push({ wrong: next })
+            }}
+          />
+          <Label htmlFor="wrong-only" className="cursor-pointer text-sm text-muted-foreground">
+            只看错题
+          </Label>
+        </div>
+
         {hasFilter && (
           <Button
             type="button"
@@ -140,6 +159,7 @@ export function RecordsFilter({ subject, keyword, sort, pendingOnly, subjects }:
               setKw("")
               setSortValue("time_desc")
               setPending(false)
+              setWrong(false)
               router.push("/records")
             }}
           >
@@ -147,6 +167,11 @@ export function RecordsFilter({ subject, keyword, sort, pendingOnly, subjects }:
           </Button>
         )}
       </div>
+      {wrong && (
+        <p className="text-xs text-muted-foreground">
+          只显示包含错题的作答：作文类未达优秀标准、其余题型未得满分，均算错题（待批改/不判分暂不计）。
+        </p>
+      )}
     </div>
   )
 }

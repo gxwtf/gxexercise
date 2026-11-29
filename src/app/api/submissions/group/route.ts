@@ -65,8 +65,9 @@ export async function POST(request: Request) {
         const isSubjective = isSubjectiveQuestion(question.question.questionType, questionGroup.questionType);
 
         // 画图/补图题：参考答案是图片或为空，无法按文字判分。
-        // 语文大作文放行：它的 answer 是历史脏数据（文言文译文/默写答案/「略」），
-        // v1.5 判分只用题干 + 学生作文，与参考答案无关（见 isReferenceAnswerRequired）。
+        // 作文类放行：语文大作文的 answer 是历史脏数据（文言文译文/默写答案/「略」），
+        // 英语作文的提示词不读参考答案且新题组不附范文 —— 两者都与参考答案无关，
+        // 见 isReferenceAnswerRequired()（REFERENCE_FREE_TYPES）。
         if (isReferenceAnswerRequired(questionGroup.questionType) && (isImageAnswer(correctAnswer) || !correctAnswer.trim())) {
           return {
             userId,

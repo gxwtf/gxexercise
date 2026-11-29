@@ -97,7 +97,7 @@ export async function POST(request: Request) {
             const isSubjective = isSubjectiveQuestion(question.question.questionType, questionGroup.questionType)
 
             // 画图/补图题：参考答案是图片或为空，无法按文字判分。
-            // 语文大作文放行：它的 answer 是历史脏数据，v1.5 判分只用题干 + 学生作文
+            // 作文类（语文大作文 / 英语作文）放行：判分只用题干 + 学生作文
             // （与 group/route.ts 同口径，见 isReferenceAnswerRequired）。
             if (isReferenceAnswerRequired(questionGroup.questionType) && (isImageAnswer(correctAnswer) || !correctAnswer.trim())) {
           return {

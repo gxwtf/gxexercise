@@ -162,9 +162,16 @@ async function QuestionPageContent({ id }: { id: string }) {
         questionGroup.groupItems.map((item) => item.question.score)
       )
     : (questionGroup.content || '');
-  const contentMdx = materialText.trim()
-    ? await serialize(normalizeQuestionMdx(materialText), { mdxOptions })
-    : null;
+  let contentMdx = null;
+  if (materialText.trim()) {
+    try {
+      // 与套卷练习 / 回顾页同口径：escapeLatexBraces 会转义裸 <…>（如英文阅读里的邮箱
+      // <webmaster@xxx.com>）与裸 { }，否则 MDX 把邮箱当 JSX 标签编译直接抛错 → 页面 500。
+      // 这里再兜一层 try/catch：内容再刁钻也不让整个页面挂掉，最多这道题材料不显示。
+      const escaped = escapeLatexBraces(materialText);
+      contentMdx = await serialize(escaped, { mdxOptions });
+    } catch {}
+  }
 
   if (questionGroup.questionType === 'cloze') {
     const mdxSource = contentMdx;

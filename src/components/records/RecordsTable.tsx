@@ -46,6 +46,8 @@ export interface RecordsRow {
   /** 删除用：group=单节练习记录，paper=整份套卷提交 */
   deleteKind: "group" | "paper"
   deleteId: string
+  /** 主观题按旧标准评分，可「重新评阅」重新排队交 AI 批改 */
+  canRegrade: boolean
 }
 
 /**
@@ -55,9 +57,42 @@ export interface RecordsRow {
 export function RecordsTable({ rows }: { rows: RecordsRow[] }) {
   const router = useRouter()
   const [deletingId, setDeletingId] = React.useState<string | null>(null)
+  const [regradingId, setRegradingId] = React.useState<string | null>(null)
   const [selectMode, setSelectMode] = React.useState(false)
   const [selected, setSelected] = React.useState<string[]>([])
   const [batchDeleting, setBatchDeleting] = React.useState(false)
+
+  /** 对「按旧标准评分」的主观题作答重新排队交 AI 批改（保留原答案，不重新作答） */
+  const regradeOne = async (row: RecordsRow) => {
+    setRegradingId(row.id)
+    try {
+      const res = await fetch("/api/submissions/regrade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ groupSubmissionId: row.id }),
+      })
+      const json = (await res.json().catch(() => null)) as {
+        success?: boolean
+        error?: string
+        data?: { requeued?: number }
+      } | null
+      if (!res.ok || !json?.success) {
+        toast.error(json?.error || "重新评阅失败")
+        return
+      }
+      const requeued = json.data?.requeued ?? 0
+      toast.success(
+        requeued > 0
+          ? "已重新排队，AI 将按最新标准重新批改（约 10–30 秒）"
+          : "已按最新标准重新评分"
+      )
+      router.refresh()
+    } catch {
+      toast.error("重新评阅失败，请稍后重试")
+    } finally {
+      setRegradingId(null)
+    }
+  }
 
   const allSelected = rows.length > 0 && selected.length === rows.length
   const someSelected = selected.length > 0 && !allSelected
@@ -241,6 +276,21 @@ export function RecordsTable({ rows }: { rows: RecordsRow[] }) {
                 </TableCell>
                 <TableCell className="text-center">
                   <div className="flex items-center justify-center gap-1">
+                    {row.canRegrade ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 px-2 text-brand"
+                        title="该题组的参考答案/评分标准已更新，这次作答是按旧标准评的；点击可保留原答案重新排队交 AI 按最新标准批改。"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          void regradeOne(row)
+                        }}
+                        disabled={regradingId === row.id}
+                      >
+                        {regradingId === row.id ? "重新评阅中…" : "重新评阅"}
+                      </Button>
+                    ) : null}
                     <Button
                       asChild
                       size="sm"

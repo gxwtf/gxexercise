@@ -149,6 +149,11 @@ model QuestionGroupSubmission {
   totalNum        Int?
   duration        Int?
   createdAt       DateTime  @default(now())
+  /// 最近一次「按新标准重新排队 AI 批改」的时间（管理员手动重评 / 学生点「重新评阅」都会写）。
+  /// 用于判定该作答是否已按最新标准批改：若某道小题的 updatedAt 晚于 max(createdAt, regradedAt)，
+  /// 说明该小题的作答仍是按旧标准评的（记录页据此展示「重新评阅」按钮）。
+  /// null = 从未重新排队过，以 createdAt 为参照。
+  regradedAt      DateTime?
 
   user            User         @relation(fields: [userId], references: [id])
   questionGroup   QuestionGroup @relation(fields: [questionGroupId], references: [id])

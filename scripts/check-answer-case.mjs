@@ -8,7 +8,10 @@
  *   2. 语法填空 grammar、选词填空 word-choice 的答案是**单词/短语**，大小写有意义：
  *      「with」与「With」必须判错；但行尾空格、全角字符仍应忽略；
  *   3. 正确答案里的 "##" 表示多个可接受写法，任一命中即算对；
- *   4. 空答案一律判错。
+ *   4. 空答案一律判错；
+ *   5. 作文类（语文大作文 / 英语作文）的判分**不依赖参考答案**：它们的批改提示词里没有
+ *      `{correctAnswer}`，题组 answer 为空也必须送 AI 判分，不能被「参考答案为空 → skipped」
+ *      的前置判断拦下（2026-11 的英语作文「不判分」事故就是这条口径漏了，见第 8 节）。
  *
  * 用法（在 gxexercise 仓库根目录）：
  *   npx tsx scripts/check-answer-case.mjs
@@ -23,6 +26,7 @@ import {
   normalizeChoiceAnswer,
   splitCorrectAnswers,
 } from "../src/lib/answer-check.ts"
+import { isReferenceAnswerRequired } from "../src/lib/excellent-answer-rules.ts"
 
 const CS = { caseSensitive: true }
 const CI = { caseSensitive: false }
@@ -192,9 +196,27 @@ guard(
 check("对照：word-choice 字母 a–g 仍不敏感", isCaseSensitiveAnswer("input2", "word-choice", "c"), false)
 
 /* ------------------------------------------------------------------ *
- * 8. 既有语义限制（与大小写无关，仅提示，不计入失败）
+ * 8. 口径守卫：作文类（语文大作文 / 英语作文）不依赖参考答案
+ *    历史：`isReferenceAnswerRequired()` 曾只给 chinese-essay 放行，英语作文仍要求
+ *    `Question.answer` 非空；而 2026-11 起新录入的英语作文题组不再附参考范文（answer 为空），
+ *    提交接口命中「参考答案为空 → skipped」，学生看到的是「本题不判分」（无分无评语）。
+ *    en-writing 的 prompt.md 里没有任何 `{correctAnswer}`，所以必须和语文大作文一样放行。
  * ------------------------------------------------------------------ */
-section("8. 口径取舍与既有语义限制（提示项，不计入失败）")
+section("8. 口径守卫：作文类不依赖参考答案（answer 为空也要判）")
+guard("en-writing 不要求参考答案", isReferenceAnswerRequired("en-writing"), false)
+guard("英文写作（中文别名）不要求参考答案", isReferenceAnswerRequired("英文写作"), false)
+guard("英语作文（中文别名）不要求参考答案", isReferenceAnswerRequired("英语作文"), false)
+guard("chinese-essay 不要求参考答案", isReferenceAnswerRequired("chinese-essay"), false)
+guard("语文作文（中文别名）不要求参考答案", isReferenceAnswerRequired("语文作文"), false)
+// 对照组：真正读 {correctAnswer} 的题型不能跟着一起放行
+check("对照：阅读表达仍要求参考答案", isReferenceAnswerRequired("reading-expression"), true)
+check("对照：生物大题仍要求参考答案", isReferenceAnswerRequired("biology-fill"), true)
+check("对照：客观题仍要求参考答案", isReferenceAnswerRequired("cloze"), true)
+
+/* ------------------------------------------------------------------ *
+ * 9. 既有语义限制（与大小写无关，仅提示，不计入失败）
+ * ------------------------------------------------------------------ */
+section("9. 口径取舍与既有语义限制（提示项，不计入失败）")
 // grammar 题组里同时存在两种小题：真·语法填空（答案是单词）和「单项填空」（答案是选项字母，
 // 库里共 97 题单字母答案，其中 33 题是冠词 "a"、其余是 "故选B" 之类的选项字母）。
 // 单看形状分不出二者，因此单字母答案一律按"选项字母"豁免大小写：

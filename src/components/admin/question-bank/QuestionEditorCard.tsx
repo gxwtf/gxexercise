@@ -147,6 +147,26 @@ export function QuestionEditorCard({
       setDraft(saved)
       setSyncKey((key) => key + 1)
       toast.success(`第 ${index + 1} 题已保存`)
+      // 客观题答案 / 分值 / 题型 / 选项变化后，后端已自动重算该题所有历史作答；把结果告诉管理员
+      const regrade = json.data?.regrade as
+        | {
+            groups?: number
+            objectiveChanged?: number
+            objectiveUnchanged?: number
+            error?: string
+          }
+        | undefined
+      if (regrade) {
+        if (regrade.error) {
+          toast.error(`自动重评失败：${regrade.error}`)
+        } else if ((regrade.objectiveChanged ?? 0) > 0) {
+          toast.info(
+            `已自动重新评分 ${regrade.groups ?? 0} 份作答，${regrade.objectiveChanged} 道客观题分数有更新`
+          )
+        } else if ((regrade.groups ?? 0) > 0) {
+          toast.info(`已按新答案复核 ${regrade.groups} 份客观题作答，分数均未变`)
+        }
+      }
       router.refresh()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "保存失败，请稍后重试")
