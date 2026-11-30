@@ -161,3 +161,30 @@ export function paperTitleWithSubject(title: string, subject: string): string {
   if (t.includes(subject)) return t
   return `${t}${subject}`
 }
+
+/**
+ * 题组标题带试卷名：「2026北京西城高三（上）期末英语·语法填空」。
+ *
+ * 约定：**语法填空 / 选词填空的题组标题必须带试卷名**。这两类整节只有一种题型，
+ * 解析产物的 section.title 就是「语法填空」/「选词填空」，不带试卷名入库后列表里
+ * 全叫同一个名字（曾经 311 个语法填空组同名），分不清是哪份卷子。
+ * 两个版本的解析脚本（problem_generate/parse-exam.js、exam-parser/convert_english_md.py）
+ * 与两个入库脚本（problem_generate/import-exam.ts、scripts/import-english-json.ts）
+ * 都按这条约定生成/校正标题。幂等：标题里已有试卷名就原样返回。
+ */
+const PAPERLESS_SECTION_TITLES = new Set(["语法填空", "选词填空"])
+
+/** 去掉「二、」「II.」这类板块序号，只留题型名 */
+function baseSectionTitle(title: string): string {
+  return title.replace(/^[一二三四五六七八九十]+[、.．]\s*/, "").trim()
+}
+
+export function groupTitleWithPaper(title: string, paperTitle: string): string {
+  const t = (title || "").trim()
+  const p = (paperTitle || "").trim()
+  if (!t || !p) return t
+  if (t.includes(p)) return t
+  const base = baseSectionTitle(t)
+  if (!PAPERLESS_SECTION_TITLES.has(base)) return t
+  return `${p}·${base}`
+}

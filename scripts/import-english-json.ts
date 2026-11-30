@@ -26,7 +26,7 @@ import path from "node:path";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
-import { paperTitleWithSubject } from "../src/constants/subjects";
+import { paperTitleWithSubject, groupTitleWithPaper } from "../src/constants/subjects";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
@@ -323,6 +323,10 @@ async function importOne(file: string, dryRun: boolean, force: boolean, dropSubs
   const rawTitle = p.title || path.basename(file, ".json");
   const title = paperTitleWithSubject(rawTitle, SUBJECT);
   if (!sections.length) throw new Error("JSON 里没有 sections");
+  // 约定：语法填空 / 选词填空的题组标题必须带试卷名（「<试卷名>·语法填空」）。
+  // 两个版本的解析脚本（parse-exam.js / convert_english_md.py）已按此生成，
+  // 这里再兜一层：老 JSON 里的 title 只有「语法填空」，直接入库会 300+ 组同名。
+  for (const s of sections) s.title = groupTitleWithPaper(s.title, title);
 
   const nQ = sections.reduce((n, s) => n + s.questions.length, 0);
   // 兼容老数据：库里可能还是没补「英语」的旧标题，两种都算「已存在」

@@ -491,6 +491,17 @@ function generateTagsAndSource(title, grade) {
   return { source, baseTags };
 }
 
+/**
+ * 约定：语法填空 / 选词填空的题组标题必须带试卷名（「<试卷名>·语法填空」）。
+ * 这两节整节只有一种题型，标题只有题型名的话，题库列表里 300+ 个题组全叫「语法填空」，
+ * 根本分不清是哪份卷子。新版解析链路 exam-parser/convert_english_md.py 同此约定。
+ * 幂等：标题已带试卷名就原样返回。
+ */
+function groupTitleWithPaper(title, paper) {
+  const paperTitle = paper.title.includes("英语") ? paper.title : `${paper.title}英语`;
+  return `${paperTitle}·${title}`;
+}
+
 function extractReferenceAnswers(mdContent) {
   const answers = {};
 
@@ -1209,7 +1220,7 @@ function parseGrammarFill(lines, startIndex, referenceAnswers, paper, txtContent
     section: {
       type: "语法填空",
       questionType: "grammar",
-      title: "语法填空",
+      title: groupTitleWithPaper("语法填空", paper),
       category: "语法填空",
       score: totalScore || questions.length * perQuestionScore,
       grade: paper.grade,
@@ -1285,7 +1296,7 @@ function parseWordChoice(lines, startIndex, referenceAnswers, paper) {
     section: {
       type: "选词填空",
       questionType: "word-choice",
-      title: "选词填空",
+      title: groupTitleWithPaper("选词填空", paper),
       category: "选词填空",
       score: totalScore || questions.length * perQuestionScore,
       grade: paper.grade,

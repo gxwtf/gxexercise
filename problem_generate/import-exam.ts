@@ -2,7 +2,7 @@ import "dotenv/config";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
-import { paperTitleWithSubject } from "../src/constants/subjects";
+import { paperTitleWithSubject, groupTitleWithPaper } from "../src/constants/subjects";
 import fs from "fs";
 import path from "path";
 
@@ -101,10 +101,12 @@ async function importExam(jsonPath: string) {
 
   for (const section of sections) {
     const content = section.article || section.content || "";
+    // 约定：语法填空 / 选词填空的题组标题必须带试卷名（老 JSON 里只有「语法填空」）
+    const groupTitle = groupTitleWithPaper(section.title, paperTitle);
 
     const questionGroup = await prisma.questionGroup.create({
       data: {
-        title: section.title,
+        title: groupTitle,
         content,
         questionType: section.questionType,
         score: section.score,
