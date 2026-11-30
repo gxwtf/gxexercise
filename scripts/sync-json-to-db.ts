@@ -47,7 +47,7 @@ import path from "node:path";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
-import { paperTitleWithSubject } from "../src/constants/subjects";
+import { paperTitleWithSubject, groupTitleWithPaper } from "../src/constants/subjects";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
@@ -250,14 +250,18 @@ async function syncPaper(
 
     // ── 题组：title / content / category / score ──
     const groupData: Record<string, any> = {};
-    const dupTitle = `${title}·`;
+    // 用库里匹配到的卷名（可能已补「英语」），否则英语语法填空会被改回光秃秃的「语法填空」
+    const paperTitle = paper.title;
+    const dupTitle = `${paperTitle}·`;
     // 「大题」按**题号**命名（卷名·第16题）：JSON 里 section.title 是 第N题 时优先用它，
     // 别退化成 category（否则数学解答题会变成「…·三角」，题号就丢了）
     const secTitle = (u.title || "").trim();
     const tail = /^第\s*\d{1,3}\s*题$/.test(secTitle)
       ? secTitle
       : ((u.category || secTitle || "").trim() || g.title.slice(dupTitle.length));
-    const wantsTitle = g.title.startsWith(dupTitle) ? `${title}·${tail}` : (tail || g.title);
+    const wantsTitle = g.title.startsWith(dupTitle)
+      ? `${paperTitle}·${tail}`
+      : groupTitleWithPaper(tail || g.title, paperTitle);
     if (wantsTitle && wantsTitle !== g.title) { groupData.title = wantsTitle; bump("group.title"); }
     const bodyRaw = ((u.article && u.article.trim()) ? u.article : (u.content && u.content.trim() ? u.content : ""));
     const body = rewriteImages(bodyRaw, type, stem, subject);
