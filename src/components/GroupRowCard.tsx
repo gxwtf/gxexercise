@@ -15,6 +15,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import useSession from "@/lib/use-session"
+import { displayExamCategory } from "@/constants/exam-types"
 
 interface GroupRowCardProps {
   id: string
@@ -78,7 +79,7 @@ export function GroupRowCard({
 
   const year = tags?.find((t) => /^\d{4}$/.test(t))
   const grade = tags?.find((t) => t === "高一" || t === "高二" || t === "高三")
-  const category = tags?.find((t) => ["一模", "二模", "期末", "上期末", "下期末", "真题", "模拟"].includes(t))
+  const category = displayExamCategory(tags, source)
 
   return (
     <Item variant="outline" className="w-full">
