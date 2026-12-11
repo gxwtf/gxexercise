@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { Metadata } from "next";
 import { routeToSubject, routeToCategory } from "@/constants/subjects";
 import { QuestionOverview } from "@/components/QuestionOverview";
 import { DISTRICT_ZHENTI, isDistrictValue } from "@/constants/districts";
@@ -14,6 +15,25 @@ interface PageProps {
 }
 
 const PAGE_SIZE = 12;
+
+/**
+ * [2026-12-11 带宽治理] 筛选页的 URL 空间是 cat×district×year×grade 的笛卡尔积，
+ * 爬虫曾把 /questions/* 枚举出 5 万次请求（44h 内 524MB，主要是 meta-webindexer）。
+ * 这里把带筛选参数的页面标 noindex + 指向无参数的 canonical，减少后续爬虫入口。
+ */
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
+  const { subject, category } = await params;
+  const sp = await searchParams;
+  const canonical = `/questions/${subject}/${category}`;
+  const hasFacets = ["cat", "district", "year", "grade", "q", "page"].some((k) => {
+    const v = sp[k];
+    return Array.isArray(v) ? v.length > 0 : Boolean(v);
+  });
+  return {
+    alternates: { canonical },
+    ...(hasFacets ? { robots: { index: false, follow: true } } : {}),
+  };
+}
 
 
 

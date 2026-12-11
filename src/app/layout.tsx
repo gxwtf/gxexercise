@@ -21,6 +21,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // [2026-12-11 带宽治理] 供 alternates.canonical 等相对地址解析为绝对 URL
+  metadataBase: new URL("https://ti.gxwtf.cn"),
   title: "广学题库",
   description: "以题会友，广学天下 —— 北京高考真题、一模、二模、期末试卷在线练习",
   applicationName: "广学题库",

@@ -32,7 +32,9 @@ export async function GET(_request: Request, { params }: RouteContext) {
         "Content-Type": "application/pdf",
         "Content-Length": String(buf.byteLength),
         "Content-Disposition": `attachment; filename="paper.pdf"; filename*=UTF-8''${encodeURIComponent(filename)}`,
-        "Cache-Control": "private, max-age=3600",
+        // [2026-12-11 带宽治理] 试卷 ID 是 cuid、内容生成后不变，可长缓存：
+        // 原先 max-age=3600，同一份试卷被重复下载 5 次（44h 内 285MB / 325 次）。
+        "Cache-Control": "private, max-age=604800, immutable",
       },
     })
   } catch (error) {
