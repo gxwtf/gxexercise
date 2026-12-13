@@ -16,7 +16,7 @@
 - **PDF 导出**：
   - 题组 / 套卷可导出「纸质作答卷」PDF：无答案、按考试卷版式排版并留出作答空间，可直接打印后手写作答
   - 单题回顾可导出 PDF（含作答、正确答案 / AI 反馈与解析）
-  - 套卷还可下载入库时抓到的原始试卷 PDF
+  - 套卷还可下载入库时抓到的原始试卷 PDF（需登录）
 - **AI 批改**：通过 OpenAI 兼容接口调用大模型，提示词按题型可配置；应用内内置轮询 Worker，异步批改 `pending` 状态的提交
 - **SSO 登录**：基于 iron-session 维护会话，对接广学统一账号中心（Guangxue Account）完成单点登录
 - **内容渲染**：题目与文章使用 MDX 渲染，支持 GFM、数学公式（KaTeX）与图片
@@ -125,6 +125,9 @@ curl -fsS "https://ti.gxwtf.cn/api/v1/questions?subject=math&pageSize=5" \
 ```
 
 字段、筛选参数与错误码见开发文档 [开放 API](https://dev.gxwtf.cn/#/gxexercise/api)。
+
+> PDF / 参考答案下载走的是**登录态**，不是这套 Bearer key：
+> `/api/test-paper/<id>/pdf`、`/api/test-paper/<id>/answer` 未登录返回 401。
 
 ## 目录结构
 
@@ -404,8 +407,12 @@ Noto Serif CJK，配 `.font-question p { line-height: 1.9 }`），字号统一 `
 | 单题回顾 | `/question/<题组 id>/review/<题号>/pdf` | 题目 + 我的作答 + 正确答案 / AI 反馈 + 解析 |
 | 题组纸质作答卷 | `/question/<题组 id>/paper/pdf` | 只印题组材料与单题，按考试卷版式留白（无答案） |
 | 套卷纸质作答卷 | `/test-paper/<套卷 id>/paper/pdf` | 整卷：封面信息（满分 / 时长 / 姓名班级栏）+ 按类别分大题 + 连续题号 |
-| 套卷原始 PDF | `/api/test-paper/<id>/pdf` | 入库时抓到的原卷 PDF（`find-source-pdf.ts` 按标题模糊匹配素材目录） |
-| 套卷参考答案 | `/api/test-paper/<id>/answer` | 素材目录里按标题匹配「参考答案 / 答案 / 评分说明」文件（`find-source-answer.ts`）；没有就不显示按钮 |
+| 套卷原始 PDF | `/api/test-paper/<id>/pdf` | 入库时抓到的原卷 PDF（`find-source-pdf.ts` 按标题模糊匹配素材目录）；**需登录** |
+| 套卷参考答案 | `/api/test-paper/<id>/answer` | 素材目录里按标题匹配「参考答案 / 答案 / 评分说明」文件（`find-source-answer.ts`）；**需登录**；没有就不显示按钮 |
+
+> 上表所有 PDF 路由都要求**浏览器登录态**（`gxexercise_session` 会话 cookie）。
+> 未登录直接访问会返回 `401 {"error":"未登录"}`，不会开始下载。
+> 原卷 / 参考答案两个接口不属于 `/api/v1`，不能用 `GXEXERCISE_API_KEY` 代替登录。
 
 原卷 / 答案匹配（`src/lib/pdf/find-source-pdf.ts`、`find-source-answer.ts`，公共逻辑在 `source-match.ts`）的坑，改之前先看：
 

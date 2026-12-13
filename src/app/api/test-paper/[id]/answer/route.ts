@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server"
+import { cookies } from "next/headers"
 import { readFile } from "node:fs/promises"
+import { getIronSession } from "iron-session"
 import { prisma } from "@/lib/prisma"
+import { sessionOptions, type SessionData } from "@/lib/iron"
 import { findSourceAnswer } from "@/lib/pdf/find-source-answer"
 
 export const runtime = "nodejs"
@@ -10,8 +13,13 @@ interface RouteContext {
   params: Promise<{ id: string }>
 }
 
-/** 下载该套试卷的参考答案（自动在素材目录里按标题匹配带「参考答案 / 答案」的文件） */
+/** 下载该套试卷的参考答案（自动在素材目录里按标题匹配带「参考答案 / 答案」的文件；仅登录用户可下载） */
 export async function GET(_request: Request, { params }: RouteContext) {
+  const session = await getIronSession<SessionData>(await cookies(), sessionOptions)
+  if (!session.isLoggedIn || !session.userid) {
+    return NextResponse.json({ error: "未登录" }, { status: 401 })
+  }
+
   const { id } = await params
   const paper = await prisma.testPaper.findUnique({
     where: { id },
@@ -32,7 +40,9 @@ export async function GET(_request: Request, { params }: RouteContext) {
         "Content-Type": match.contentType,
         "Content-Length": String(buf.byteLength),
         "Content-Disposition": `attachment; filename="answer.${match.ext}"; filename*=UTF-8''${encodeURIComponent(filename)}`,
+        // [2026-12-13] 下载需登录：带上 Vary: Cookie，退出登录后浏览器不会再命中旧缓存。
         "Cache-Control": "private, max-age=3600",
+        Vary: "Cookie",
       },
     })
   } catch (error) {
