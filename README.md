@@ -413,6 +413,7 @@ Noto Serif CJK，配 `.font-question p { line-height: 1.9 }`），字号统一 `
 > 上表所有 PDF 路由都要求**浏览器登录态**（`gxexercise_session` 会话 cookie）。
 > 未登录直接访问会返回 `401 {"error":"未登录"}`，不会开始下载。
 > 原卷 / 参考答案两个接口不属于 `/api/v1`，不能用 `GXEXERCISE_API_KEY` 代替登录。
+> 套卷列表里未登录时仍显示「下载试卷 / 下载答案」按钮，点击会提示先登录并跳到登录页（登录后回到该套卷详情）。
 
 原卷 / 答案匹配（`src/lib/pdf/find-source-pdf.ts`、`find-source-answer.ts`，公共逻辑在 `source-match.ts`）的坑，改之前先看：
 

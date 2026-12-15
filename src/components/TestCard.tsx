@@ -2,8 +2,10 @@
 
 import { useState, useEffect } from "react"
 import { FileText, Users } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { useAlertContext } from "@/components/alert-provider"
 import {
     AlertDialog,
     AlertDialogAction,
@@ -34,6 +36,8 @@ interface TestCardProps {
     submissionCount?: number
     /** 素材目录里有该套试卷的参考答案时，多给一个「下载答案」按钮 */
     hasAnswer?: boolean
+    /** 当前用户是否已登录（未登录时下载按钮点击后提示并跳转登录） */
+    isLoggedIn?: boolean
 }
 
 export function TestCard({
@@ -46,9 +50,12 @@ export function TestCard({
     latestSubmissionId,
     submissionCount = 0,
     hasAnswer = false,
+    isLoggedIn = false,
 }: TestCardProps) {
     const [showResumeDialog, setShowResumeDialog] = useState(false)
     const [hasSavedData, setHasSavedData] = useState(false)
+    const router = useRouter()
+    const { showAlert } = useAlertContext()
 
     useEffect(() => {
         try {
@@ -77,6 +84,12 @@ export function TestCard({
         try { localStorage.removeItem(`exam_answers_test-paper-${id}`) } catch {}
         setHasSavedData(false)
         window.open(`/test-paper/${id}`, "_blank")
+    }
+
+    // 原卷 / 答案下载接口要求登录：未登录时不要直接点到 401，先提示并带 back 去登录
+    const requireLogin = () => {
+        showAlert({ type: "destructive", title: "请先登录", description: "登录后才能下载 PDF" })
+        router.push(`/login?back=${encodeURIComponent(`/test-paper/${id}`)}`)
     }
 
     return (
@@ -124,17 +137,41 @@ export function TestCard({
                             练习报告
                         </Button>
                     )}
-                    <Button variant="outline" asChild onClick={(e) => e.stopPropagation()}>
-                        <a href={`/api/test-paper/${id}/pdf`} download>
-                            下载试卷
-                        </a>
-                    </Button>
-                    {hasAnswer && (
+                    {isLoggedIn ? (
                         <Button variant="outline" asChild onClick={(e) => e.stopPropagation()}>
-                            <a href={`/api/test-paper/${id}/answer`} download>
-                                下载答案
+                            <a href={`/api/test-paper/${id}/pdf`} download>
+                                下载试卷
                             </a>
                         </Button>
+                    ) : (
+                        <Button
+                            variant="outline"
+                            onClick={(e) => {
+                                e.stopPropagation()
+                                requireLogin()
+                            }}
+                        >
+                            下载试卷
+                        </Button>
+                    )}
+                    {hasAnswer && (
+                        isLoggedIn ? (
+                            <Button variant="outline" asChild onClick={(e) => e.stopPropagation()}>
+                                <a href={`/api/test-paper/${id}/answer`} download>
+                                    下载答案
+                                </a>
+                            </Button>
+                        ) : (
+                            <Button
+                                variant="outline"
+                                onClick={(e) => {
+                                    e.stopPropagation()
+                                    requireLogin()
+                                }}
+                            >
+                                下载答案
+                            </Button>
+                        )
                     )}
                     <Button
                         variant="default"

@@ -331,6 +331,7 @@ export function QuestionOverview({
                         latestSubmissionId={testSubmissions[paper.id]}
                         submissionCount={submissionCounts.testPapers[paper.id] || 0}
                         hasAnswer={paper.hasAnswer}
+                        isLoggedIn={session.isLoggedIn}
                       />
                     </div>
                   ))}
