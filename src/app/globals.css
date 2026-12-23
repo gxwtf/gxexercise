@@ -194,6 +194,20 @@
 .katex .frac-line {
   border-bottom-width: 0.07em;
 }
+/* katex.min.css 0.18 把 .hline/.hdashline 改成 .katex-hline，但 rehype-katex
+   仍输出旧类名；补回样式，避免 LaTeX array 的横线消失。 */
+.katex .hline,
+.katex .hdashline {
+  display: inline-block;
+  width: 100%;
+  min-height: 1px;
+}
+.katex .hline {
+  border-bottom-style: solid;
+}
+.katex .hdashline {
+  border-bottom-style: dashed;
+}
 .katex-display {
   margin: 0.75em 0;
   padding: 2px 0;

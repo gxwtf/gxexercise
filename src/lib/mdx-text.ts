@@ -11,15 +11,95 @@
  */
 export function mergeAdjacentInlineMath(text: string): string {
   if (!text || (!text.includes("$") && !text.includes("\\$"))) return text
-  let out = text
-  // 反复合并，直到不再变化（支持 $A$$B$$C$ 这种多段）
-  for (let i = 0; i < 8; i += 1) {
-    // 用函数式替换拼 "$A$"+"$B$" → "$AB$"（字符串模板里的 $$ 会被当成转义，必须避免）
-    const next = out.replace(/\$([^$\n]+?)\$\s*\$\s*([^$\n]+?)\$/g, (_m, a: string, b: string) => `$${a}${b}$`)
-    if (next === out) break
-    out = next
+
+  type Token =
+    | { type: "text"; value: string }
+    | { type: "inline"; value: string }
+    | { type: "display"; value: string }
+
+  const tokens: Token[] = []
+  let plain = ""
+  const flush = () => {
+    if (plain) {
+      tokens.push({ type: "text", value: plain })
+      plain = ""
+    }
   }
-  return out
+
+  let i = 0
+  while (i < text.length) {
+    const ch = text[i]
+
+    if (ch === "\\" && text[i + 1] === "$") {
+      plain += "\\$"
+      i += 2
+      continue
+    }
+
+    if (ch === "$") {
+      if (text[i + 1] === "$") {
+        // 真正的块级公式：原样保留，不能把两端的 $$ 当成相邻行内公式。
+        const end = text.indexOf("$$", i + 2)
+        if (end !== -1) {
+          flush()
+          tokens.push({ type: "display", value: text.slice(i, end + 2) })
+          i = end + 2
+          continue
+        }
+      } else {
+        let j = i + 1
+        let closed = -1
+        while (j < text.length) {
+          if (text[j] === "\\" && text[j + 1] === "$") {
+            j += 2
+            continue
+          }
+          if (text[j] === "$") {
+            closed = j
+            break
+          }
+          // 旧逻辑只合并同一行的相邻行内公式；保留该行为。
+          if (text[j] === "\n") break
+          j += 1
+        }
+        if (closed !== -1) {
+          flush()
+          tokens.push({ type: "inline", value: text.slice(i + 1, closed) })
+          i = closed + 1
+          continue
+        }
+      }
+    }
+
+    plain += ch
+    i += 1
+  }
+  flush()
+
+  const merged: Token[] = []
+  for (const token of tokens) {
+    if (token.type !== "inline") {
+      merged.push(token)
+      continue
+    }
+    const last = merged[merged.length - 1]
+    const beforeLast = merged[merged.length - 2]
+    if (last && last.type === "inline") {
+      last.value += token.value
+      continue
+    }
+    if (
+      last && last.type === "text" && /^\s*$/.test(last.value)
+      && beforeLast && beforeLast.type === "inline"
+    ) {
+      beforeLast.value += token.value
+      merged.pop()
+      continue
+    }
+    merged.push({ ...token })
+  }
+
+  return merged.map((token) => (token.type === "inline" ? `$${token.value}$` : token.value)).join("")
 }
 
 /**
@@ -64,6 +144,81 @@ export function selfCloseBr(text: string): string {
 export function normalizeQuestionMdx(text: string): string {
   if (!text) return text
   return stringifyNumericTagAttrs(mergeAdjacentInlineMath(selfCloseBr(text)))
+}
+
+/**
+ * 转义正文里会干扰 MDX/JSX 解析的 `<`, `>` 和 `{}`，但保留数学环境内容。
+ *
+ * 块级公式 `$$...$$` 必须整体按数学处理；旧实现把 `$$` 当成两个行内分隔符，
+ * 导致块级公式内部的 `{}` 被转义成 `\{`，KaTeX 报 “No such environment: \{”。
+ * 这里用显式 mathMode 区分行内、块级和普通正文。
+ */
+export function escapeLatexBraces(input: string): string {
+  const content = normalizeQuestionMdx(input).replace(/<br\s*\/?>/gi, "<br />")
+  let result = ""
+  let inTag = 0
+  let mathMode: "none" | "inline" | "display" = "none"
+
+  for (let i = 0; i < content.length; i++) {
+    const ch = content[i]
+
+    if (ch === "\\" && content[i + 1] === "$" && inTag === 0) {
+      result += "\\$"
+      i += 1
+      continue
+    }
+
+    if (ch === "$" && inTag === 0) {
+      if (mathMode === "none") {
+        if (content[i + 1] === "$") {
+          mathMode = "display"
+          result += "$$"
+          i += 1
+        } else {
+          mathMode = "inline"
+          result += "$"
+        }
+      } else if (mathMode === "inline") {
+        mathMode = "none"
+        result += "$"
+      } else if (content[i + 1] === "$") {
+        mathMode = "none"
+        result += "$$"
+        i += 1
+      } else {
+        result += "$"
+      }
+      continue
+    }
+
+    if (ch === "<") {
+      if (mathMode !== "none") {
+        result += ch
+      } else if (/^<\/?[A-Za-z][A-Za-z0-9-]*(\s[^<>]*)?\/?>/.test(content.slice(i))) {
+        inTag += 1
+        result += ch
+      } else {
+        result += "&lt;"
+      }
+    } else if (ch === ">") {
+      if (mathMode !== "none") {
+        result += ch
+      } else if (inTag > 0) {
+        inTag = Math.max(0, inTag - 1)
+        result += ch
+      } else {
+        result += "&gt;"
+      }
+    } else if (ch === "{" && inTag === 0 && mathMode === "none") {
+      result += "\\{"
+    } else if (ch === "}" && inTag === 0 && mathMode === "none") {
+      result += "\\}"
+    } else {
+      result += ch
+    }
+  }
+
+  return result
 }
 
 /* -------------------------------------------------- 保留 Markdown 表格的换行处理 */

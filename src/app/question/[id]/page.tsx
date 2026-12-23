@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { normalizeQuestionMdx } from "@/lib/mdx-text"
+import { escapeLatexBraces } from "@/lib/mdx-text"
 import { trimSharedMaterialContents, usesSharedMaterial } from "@/lib/shared-material"
 import { annotateMaterialScores, usesScoreAnnotation } from "@/lib/score-annotate"
 import { notFound, redirect } from "next/navigation";
@@ -16,46 +16,6 @@ import Problem from "@/components/question-group/Problem"
 import QuestionGroupHeader from "@/components/question-group/QuestionGroupHeader";
 import { QuestionSection } from "@/components/QuestionSection";
 
-function escapeLatexBraces(input: string): string {
-  input = normalizeQuestionMdx(input)
-  // <br> 必须自闭合（MDX 会报 "Expected a closing tag for <br>"，语文表格里常见）
-  const content = input.replace(/<br\s*\/?>/gi, '<br />')
-  let result = ''
-  let inTag = 0
-  let inMath = false
-  for (let i = 0; i < content.length; i++) {
-    const ch = content[i]
-    if (ch === '$' && inTag === 0) {
-      inMath = !inMath
-      result += ch
-    } else if (ch === '<') {
-      if (inMath) {
-        result += ch // 公式里的 < 是关系符
-      } else if (/^<\/?[A-Za-z][A-Za-z0-9-]*(\s[^<>]*)?\/?>/.test(content.slice(i))) {
-        inTag++
-        result += ch
-      } else {
-        result += '&lt;'
-      }
-    } else if (ch === '>') {
-      if (inMath) {
-        result += ch
-      } else if (inTag > 0) {
-        inTag = Math.max(0, inTag - 1)
-        result += ch
-      } else {
-        result += '&gt;'
-      }
-    } else if (ch === '{' && inTag === 0 && !inMath) {
-      result += '\\{'
-    } else if (ch === '}' && inTag === 0 && !inMath) {
-      result += '\\}'
-    } else {
-      result += ch
-    }
-  }
-  return result
-}
 import { AnswerProvider } from "@/components/question-group/AnswerContext";
 
 interface PageProps {

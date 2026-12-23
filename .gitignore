@@ -49,3 +49,7 @@ next-env.d.ts
 
 # 旧构建备份（.next.bak-*）：留在树里会被 Tailwind 的 oxide 扫描器扫到，也不该进 git
 /.next.bak-*
+
+# 本地 CA Studio 同步状态 / 试卷渲染预览脚本（本地工具产物，不入库）
+/.ca-studio/
+/scripts/preview_*.mjs
