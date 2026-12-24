@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { escapeLatexBraces } from "@/lib/mdx-text"
+import { escapeLatexBraces, normalizeOptionLabelMath } from "@/lib/mdx-text"
 import { trimSharedMaterialContents, usesSharedMaterial } from "@/lib/shared-material"
 import { annotateMaterialScores, usesScoreAnnotation } from "@/lib/score-annotate"
 import { notFound, redirect } from "next/navigation";
@@ -67,7 +67,7 @@ async function QuestionPageContent({ id }: { id: string }) {
     const optionsWithMdx = await Promise.all(
       options.map(async (opt: { id: string; label: string }) => {
         try {
-          const escaped = escapeLatexBraces(opt.label);
+          const escaped = escapeLatexBraces(normalizeOptionLabelMath(opt.label));
           const labelMdx = await serialize(escaped, { mdxOptions });
           return { ...opt, labelMdx };
         } catch {
@@ -427,7 +427,7 @@ export default async function QuestionPage({ params }: PageProps) {
   
   return (
     <AnswerProvider>
-      <div className="h-screen flex flex-col overflow-y-auto">
+      <div className="flex min-h-dvh flex-col lg:h-dvh lg:overflow-hidden">
         <QuestionPageContent id={id} />
       </div>
     </AnswerProvider>

@@ -58,9 +58,9 @@ export default function Grammar({ questions, mdxSource, startQuestionNumber = 1,
   const components = useMDXComponents()
 
   return (
-    <div className="bg-background font-question lg:h-full lg:overflow-hidden">
-      <div className="flex flex-col lg:h-full lg:flex-row">
-        <div className="flex-1 p-6 overflow-y-auto max-w-4xl mx-auto">
+    <div className="flex min-h-0 flex-1 flex-col bg-background font-question">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="min-w-0 flex-1 p-6 max-w-4xl mx-auto lg:overflow-y-auto lg:overscroll-contain">
           <EnglishReading
             startQuestionNumber={startQuestionNumber}
             onInputChange={handleInputChange}

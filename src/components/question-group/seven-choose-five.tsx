@@ -63,10 +63,10 @@ export default function SevenChooseFive({ questions, mdxSource, startQuestionNum
   const components = useMDXComponents()
 
   return (
-    <div className="font-question bg-background lg:h-full lg:overflow-hidden">
-      <div className="flex flex-col lg:h-full lg:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col font-question bg-background">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* 文章区域（移动端在上方） */}
-        <div className="w-full p-3 sm:p-6 lg:flex-1 lg:overflow-y-auto">
+        <div className="w-full min-w-0 p-3 sm:p-6 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
           <EnglishReading
             indentParagraphs
             blanks={filledBlanks}
@@ -84,7 +84,7 @@ export default function SevenChooseFive({ questions, mdxSource, startQuestionNum
         <Separator orientation="vertical" className="hidden lg:block" />
 
         {/* 题目区域（移动端在下方） */}
-        <div className="w-full p-3 sm:p-6 lg:flex-1 lg:overflow-y-auto">
+        <div className="w-full min-w-0 p-3 sm:p-6 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
           <QuestionSection title="根据短文内容，从短文后的七个选项中选出能填入空白处的最佳选项。选项中有两项为多余选项。">
             <BlankFillingQuestion
               availableOptions={availableOptions}

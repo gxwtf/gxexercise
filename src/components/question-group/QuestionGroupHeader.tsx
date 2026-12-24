@@ -113,7 +113,7 @@ export default function QuestionGroupHeader({ title, questionGroupId, questionCo
   }, [session.userid, questionGroupId, seconds, getAllAnswers, router]);
 
   return (
-    <header className="sticky top-0 z-50 bg-background border-b">
+    <header className="site-header sticky top-0 z-50 shrink-0 bg-background border-b">
       <div className="flex items-center justify-between h-16 px-6">
         <div className="flex min-w-0 items-center gap-2">
           {dirty ? (

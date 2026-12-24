@@ -23,10 +23,10 @@ export function ReadingLayout({
   const components = useMDXComponents()
 
   return (
-    <div className="bg-background font-question lg:h-full lg:overflow-hidden">
-      <div className="flex flex-col lg:h-full lg:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col bg-background font-question">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {/* 移动端：文章在上、题目在下，整页连续滚动 */}
-        <div className="w-full p-3 sm:p-6 lg:flex-1 lg:overflow-y-auto">
+        <div className="w-full min-w-0 p-3 sm:p-6 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
           <EnglishReading
             indentParagraphs={indentParagraphs}
             startQuestionNumber={startQuestionNumber}
@@ -38,7 +38,7 @@ export function ReadingLayout({
         <div className="mx-3 my-2 border-t border-border lg:hidden" />
         <Separator orientation="vertical" className="hidden lg:block" />
 
-        <div className="w-full p-3 sm:p-6 lg:flex-1 lg:overflow-y-auto">
+        <div className="w-full min-w-0 p-3 sm:p-6 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
           <QuestionSection>
             {children}
           </QuestionSection>

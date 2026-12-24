@@ -260,8 +260,8 @@ export function ReviewContent({ data, basePath }: ReviewContentProps) {
     ) : null
 
     return (
-        <div className="h-screen overflow-hidden bg-background">
-            <header className="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b">
+        <div className="flex h-dvh flex-col overflow-hidden bg-background">
+            <header className="site-header sticky top-0 z-50 shrink-0 bg-background border-b">
                 <div className="flex h-14 items-center gap-2 px-3 sm:px-6">
                     <Button
                         variant="ghost"
@@ -339,10 +339,10 @@ export function ReviewContent({ data, basePath }: ReviewContentProps) {
                     </Button>
                 </div>
             </header>
-            <div className="flex" style={{ height: "calc(100vh - 56px)" }}>
+            <div className="flex min-h-0 flex-1">
                 {showArticlePanel && (
                     <>
-                        <div className="flex-1 overflow-y-auto p-6">
+                        <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-6">
                             <EnglishReading
                                 indentParagraphs={questionGroup.questionType !== "biology-fill" && questionGroup.questionType !== "biology-choice" && questionGroup.questionType !== "physics-fill"}
                                 startQuestionNumber={1}
@@ -364,7 +364,7 @@ export function ReviewContent({ data, basePath }: ReviewContentProps) {
                     </>
                 )}
 
-                <div className="flex-1 p-6 overflow-y-auto">
+                <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain p-6">
                     {pickOneStrip && <div className="mb-4">{pickOneStrip}</div>}
                     {hasMultipleQuestions && (
                         <QuestionSwitcher

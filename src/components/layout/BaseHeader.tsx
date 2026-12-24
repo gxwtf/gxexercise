@@ -15,7 +15,7 @@ export interface BaseHeaderProps {
 }
 
 export default function BaseHeader({
-  sticky = false,
+  sticky = true,
   className = '',
   children,
   mobileMenuContent,
@@ -25,7 +25,7 @@ export default function BaseHeader({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <header className={`${sticky ? 'sticky top-0 z-50' : ''} bg-background ${className}`}>
+    <header className={`site-header ${sticky ? 'sticky top-0 z-50' : ''} bg-background border-b border-border ${className}`}>
       <div className={`app-container ${containerClassName}`}>
         <div className="flex items-center justify-between">
           <div className="flex-1 flex items-center">

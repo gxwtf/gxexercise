@@ -147,6 +147,35 @@ export function normalizeQuestionMdx(text: string): string {
 }
 
 /**
+ * 选项 label 渲染前的数学归一：
+ * 像 `3`、`-10`、`0.5` 这样的纯数字选项如果按普通文本渲染，会使用 Times New Roman；
+ * 而同一题的其它数学选项走 KaTeX，两者字号/字形看起来不一致（截图里有的数字明显偏小）。
+ * 纯数字/小数统一包进行内公式，让所有选项数字使用同一套数学字体与大小。
+ */
+export function normalizeOptionLabelMath(label: string): string {
+  const raw = String(label ?? "")
+  const t = raw.trim()
+  if (!t) return raw
+  const num = "[-−–—]?\\d+(?:\\.\\d+)?"
+  const one = new RegExp(`^${num}$`)
+  if (one.test(t)) {
+    return `$${t.replace(/^[−–—]/, "-")}$`
+  }
+  // 多个数值并列（如 “1，1”“1, 2”“1/2”）：同样来自纯文本选项，
+  // 与相邻的 KaTeX 选项放在一起会显得数字偏小；统一转成行内数学。
+  const list = new RegExp(`^${num}(?:\\s*[，,、]\\s*${num})+$`)
+  if (list.test(t)) {
+    const parts = t.split(/\s*[，,、]\s*/).map((x) => x.replace(/^[−–—]/, "-"))
+    return `$${parts.join(",\\ ")}$`
+  }
+  const frac = new RegExp(`^${num}\\s*/\\s*${num}$`)
+  if (frac.test(t)) {
+    return `$${t.replace(/\s+/g, "").replace(/^[−–—]/, "-")}$`
+  }
+  return raw
+}
+
+/**
  * 转义正文里会干扰 MDX/JSX 解析的 `<`, `>` 和 `{}`，但保留数学环境内容。
  *
  * 块级公式 `$$...$$` 必须整体按数学处理；旧实现把 `$$` 当成两个行内分隔符，

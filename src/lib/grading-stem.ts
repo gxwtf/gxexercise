@@ -1,25 +1,20 @@
 /**
  * 批改用的「题面」（{stem}）取值口径。
  *
- * 大部分题型把题干写在单题 `Question.content` 上，直接用它。
- * 但「材料 + 内联空」那一类（生物 / 历史 / 地理 / 政治大题，以及 2026-11 新增的物理实验题
- * `physics-fill`）题干在**题组** `QuestionGroup.content` 上，单题 content 是空的 ——
- * 直接拿单题 content 会让模型盲批（只能看到「参考答案 vs 学生作答」）。
- * 这些题型的提示词本来写的就是「{stem} = 所在大题的题干与设问」，此前一直传的是空串。
+ * 判分不仅需要本小题题面，还需要整道大题 / 材料作为辅助信息：
+ * - 大部分题型：`QuestionGroup.content` 是整道大题的材料（语文阅读材料、英语阅读文章、
+ *   历史/地理/政治材料与全部设问），`Question.content` 是本小题题面；
+ * - 生物 / 物理实验题（`*-fill`）：单题 `content` 为空，题面在题组 `content` 上；
+ * - 语文大作文（`chinese-essay`）：题组 `content` 为空，题面在单题 `content` 上；
+ * - 英语作文等偶发两处题面完全一致，合并时去重。
  *
- * 2026-11-08 起对**所有 `*-fill` 大题题型**统一启用题组材料兜底（用户确认）。
- * 其余题型（语法填空 / 完形 / 七选五 / 选词填空等，单题 content 也是空的，但它们的提示词按
- * 「空 + 参考答案」比对即可）保持原样，不回填题组语料，避免改变既有判分口径。
+ * 2026-12-24 起统一把「整道大题/材料 + 本小题题面」都传给模型：
+ * 两处都非空且不同时拼成带小标题的两段；只有一处时直接用那一处。
  */
 
-/** 这类题型的题面在题组上：`biology-fill` / `history-fill` / `geography-fill` / `politics-fill` / `physics-fill` … */
-function stemFromGroupContent(questionType: string): boolean {
-  return questionType.endsWith("-fill")
-}
-
-/** 把题组材料清理成适合进提示词的纯文本：去掉图片 Markdown，占位符换成 ____ */
-export function toGradingStem(groupContent: string): string {
-  return (groupContent || "")
+/** 清理成适合进提示词的文本：去掉图片 Markdown，占位符换成 ____ */
+export function toGradingStem(content: string): string {
+  return (content || "")
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/<(InputLong|Input2|Input|AnswerBox)\b[^>]*>\s*<\/\1>/g, "____")
     .replace(/<(InputLong|Input2|Input|AnswerBox)\b[^>]*\/>/g, "____")
@@ -27,14 +22,31 @@ export function toGradingStem(groupContent: string): string {
     .trim()
 }
 
-/** 单题有题干就用单题题干；没有且属于「材料在题组上」的题型，才回退到题组材料 */
+function normalizeForCompare(text: string): string {
+  return text.replace(/\s+/g, "").trim()
+}
+
+/**
+ * 返回给 AI 的 {stem}：
+ * - 单题题面与题组材料都非空且不相同：两段都带上（整道大题作辅助信息，小题题面供对齐）；
+ * - 只有其一：返回那一个（兼容 `*-fill` 单题 content 为空、`chinese-essay` 题组 content 为空）；
+ * - 二者相同：去重只保留一份。
+ */
 export function gradingStem(
-  questionType: string,
+  _questionType: string,
   questionContent: string | null | undefined,
   groupContent: string | null | undefined,
 ): string {
-  const own = questionContent || ""
-  if (own.trim()) return own
-  if (!stemFromGroupContent(questionType)) return own
-  return toGradingStem(groupContent || "")
+  const ownRaw = questionContent || ""
+  const groupRaw = groupContent || ""
+  const own = toGradingStem(ownRaw)
+  const group = toGradingStem(groupRaw)
+
+  if (own && group) {
+    if (normalizeForCompare(own) === normalizeForCompare(group)) return own
+    return `【整道大题 / 材料】\n${group}\n\n【本小题题面】\n${own}`
+  }
+  if (own) return own
+  if (group) return group
+  return ownRaw
 }

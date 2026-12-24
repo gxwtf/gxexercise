@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma"
-import { escapeLatexBraces } from "@/lib/mdx-text"
+import { escapeLatexBraces, normalizeOptionLabelMath } from "@/lib/mdx-text"
 import { notFound, redirect } from "next/navigation"
 import { cookies } from "next/headers"
 import { getIronSession } from "iron-session"
@@ -102,7 +102,7 @@ export default async function TestPaperPracticePage({ params }: PageProps) {
           const optionsWithMdx = await Promise.all(
             options.map(async (opt) => {
               try {
-                const escaped = escapeLatexBraces(opt.label)
+                const escaped = escapeLatexBraces(normalizeOptionLabelMath(opt.label))
                 const labelMdx = await serialize(escaped, { mdxOptions })
                 return { ...opt, labelMdx }
               } catch {

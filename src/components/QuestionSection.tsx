@@ -10,10 +10,7 @@ interface QuestionSectionProps {
 
 export function QuestionSection({ title, children, className }: QuestionSectionProps) {
   return (
-    <section
-      className={`space-y-4 ${className ?? ''}`.trim()}
-      style={{ fontFamily: '"Times New Roman", serif' }}
-    >
+    <section className={`space-y-4 font-question ${className ?? ''}`.trim()}>
       {title ? (
         <header>
           <h3 className="text-lg font-medium">{title}</h3>

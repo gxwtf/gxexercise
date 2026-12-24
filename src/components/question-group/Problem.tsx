@@ -169,9 +169,9 @@ export default function Problem({
   if (hasArticle && articleLayout === 'inline') {
     // 材料与题目都在主区域：不设左右两栏的阅读区（名著等题型）
     return (
-      <div className="bg-background font-question lg:h-full lg:overflow-hidden">
-        <div className="flex flex-col lg:h-full lg:flex-row">
-          <div className="flex-1 p-6 overflow-y-auto max-w-4xl mx-auto">
+      <div className="flex min-h-0 flex-1 flex-col bg-background font-question">
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div className="min-w-0 flex-1 p-6 max-w-4xl mx-auto lg:overflow-y-auto lg:overscroll-contain">
             <QuestionSection>
               <div className="prose max-w-none dark:prose-invert">
                 <MDXRemote {...mdxSource!} components={components} />
@@ -197,15 +197,15 @@ export default function Problem({
   }
 
   return (
-    <div className="bg-background font-question lg:h-full lg:overflow-hidden">
-      <div className="flex flex-col lg:h-full lg:flex-row">
+    <div className="flex min-h-0 flex-1 flex-col bg-background font-question">
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
         <div
           className={
             fullWidth
-              ? "flex-1 w-full p-3 sm:p-4 overflow-y-auto max-w-none"
+              ? "min-w-0 flex-1 w-full p-3 sm:p-4 max-w-none lg:overflow-y-auto lg:overscroll-contain"
               : alignLeft
-                ? "flex-1 p-6 overflow-y-auto max-w-4xl"
-                : "flex-1 p-6 overflow-y-auto max-w-4xl mx-auto"
+                ? "min-w-0 flex-1 p-6 max-w-4xl lg:overflow-y-auto lg:overscroll-contain"
+                : "min-w-0 flex-1 p-6 max-w-4xl mx-auto lg:overflow-y-auto lg:overscroll-contain"
           }
         >
           <QuestionSection>

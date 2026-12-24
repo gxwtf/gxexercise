@@ -479,9 +479,9 @@ export function TestPaperPractice({
   }
 
   return (
-    <div className="h-screen flex flex-col overflow-y-auto bg-background">
+    <div className="flex min-h-dvh flex-col bg-background lg:h-dvh lg:overflow-hidden">
       <PracticeEntryTracker groupIds={groupsData.map((g) => g.id)} />
-      <header className="sticky top-0 z-50 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 border-b">
+      <header className="site-header sticky top-0 z-50 shrink-0 bg-background border-b">
         <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 px-3 py-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
           {dirty ? (
@@ -608,10 +608,10 @@ export function TestPaperPractice({
         </div>
       </header>
 
-      <div className="flex-1 overflow-y-auto">{renderGroup()}</div>
+      <div className="flex min-h-0 flex-1 flex-col">{renderGroup()}</div>
 
       {/* 页码：在各小节之间快速跳转 */}
-      <div className="border-t bg-background px-3 py-2 sm:px-6">
+      <div className="shrink-0 border-t bg-background px-3 py-2 sm:px-6">
         <PageBar
           page={currentGroupIndex + 1}
           pageCount={totalGroups}

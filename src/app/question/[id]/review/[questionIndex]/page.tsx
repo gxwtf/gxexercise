@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma"
-import { doubleNewlinesPreserveTables, escapeLatexBraces } from "@/lib/mdx-text"
+import { doubleNewlinesPreserveTables, escapeLatexBraces, normalizeOptionLabelMath } from "@/lib/mdx-text"
 import { notFound, redirect } from "next/navigation"
 import { cookies } from "next/headers"
 import { getIronSession } from "iron-session"
@@ -196,7 +196,7 @@ async function buildReviewData(
   const options = await Promise.all(
     rawOptions.map(async (opt) => {
       try {
-        const escaped = escapeLatexBraces(opt.label)
+        const escaped = escapeLatexBraces(normalizeOptionLabelMath(opt.label))
         const labelMdx = await serialize(escaped, { mdxOptions })
         return { ...opt, labelMdx }
       } catch {

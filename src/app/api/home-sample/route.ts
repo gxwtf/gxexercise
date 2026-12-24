@@ -6,7 +6,7 @@ import remarkMath from "remark-math"
 import rehypeKatex from "rehype-katex"
 
 import { prisma } from "@/lib/prisma"
-import { escapeLatexBraces } from "@/lib/mdx-text"
+import { escapeLatexBraces, normalizeOptionLabelMath } from "@/lib/mdx-text"
 import { subjectToRoute, categoryToRoute } from "@/constants/subjects"
 import {
   HOME_SAMPLE_OPTION_IDS,
@@ -178,7 +178,7 @@ async function serializeSample(
   const options: SerializedOption[] = []
   for (const option of verdict.options) {
     // 占位选项（label 为空）只显示字母，不需要序列化空 MDX
-    const labelMdx = option.label ? await serializeSampleMdx(option.label) : null
+    const labelMdx = option.label ? await serializeSampleMdx(normalizeOptionLabelMath(option.label)) : null
     if (option.label && !labelMdx) return null
     options.push({ ...option, labelMdx })
   }

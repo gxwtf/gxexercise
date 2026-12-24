@@ -152,6 +152,21 @@
   }
 }
 
+/* ── 顶部导航栏：强制不透明 ─────────────────────────────────
+   滚动时下面的内容不能透过顶栏。这里放在 @layer 之外，优先级高于任何工具类；
+   先写纯色回退值（不支持 oklch 的旧 Safari / iPadOS 也能有不透明底色），
+   再写主题 token（支持 oklch 的浏览器会用这一行）。 */
+.site-header {
+  background-color: #ffffff;
+  background-color: var(--background);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dark .site-header {
+  background-color: #0a0a0a;
+  background-color: var(--background);
+}
+
 /* GFM 脚注样式 */
 @layer components {
   .footnotes {
@@ -236,6 +251,8 @@
    所以手机上看不到宋体。这里显式指定「西文 Times New Roman + 中文宋体」的字体栈：
    - Windows：SimSun（宋体）
    - iOS/macOS：Songti SC / STSong（宋体-简）
+   - iPadOS 默认没有中文衬线字体（serif 会回落到黑体 Heiti/PingFang），
+     因此内嵌 Noto Serif SC Variable（思源宋体，按 unicode-range 分片按需加载）
    - Android / Linux：Noto Serif CJK SC / Source Han Serif SC，最后回落 serif */
 @utility font-question {
   font-family:
@@ -244,6 +261,7 @@
     "宋体",
     "Songti SC",
     "STSong",
+    "Noto Serif SC Variable",
     "Noto Serif CJK SC",
     "Source Han Serif SC",
     "Source Han Serif",
@@ -299,7 +317,7 @@
 }
 .choices-label {
   flex-shrink: 0;
-  font-family: "Times New Roman", "SimSun", "宋体", "Songti SC", "STSong", serif;
+  font-family: "Times New Roman", "SimSun", "宋体", "Songti SC", "STSong", "Noto Serif SC Variable", serif;
   font-weight: 600;
   white-space: nowrap;
 }

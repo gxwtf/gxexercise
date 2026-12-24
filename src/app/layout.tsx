@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "@fontsource-variable/noto-serif-sc";
 import "katex/dist/katex.min.css";
 import FooterWrapper from "@/components/layout/FooterWrapper";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
@@ -87,7 +88,7 @@ export default function RootLayout({
         <AlertProvider>
           <ThemeProvider>
             <WebAppManager />
-            <div className="min-h-screen flex flex-col">
+            <div className="min-h-dvh flex flex-col">
               {children}
               <FooterWrapper />
             </div>
