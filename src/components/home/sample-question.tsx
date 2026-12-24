@@ -194,7 +194,8 @@ export default function SampleQuestion() {
 
         {sample && status !== "error" && (
           <>
-            <div className="bg-background font-question">
+            {/* 内容区跟随 Card 底色（不能写 bg-background：深色模式下它比 --card 更黑，会出现一块黑底） */}
+            <div className="font-question">
               <div className={isImageOnlyStem(sample.prompt) ? "flex items-start gap-1" : "flex items-baseline gap-1"}>
                 <span className={isImageOnlyStem(sample.prompt) ? "shrink-0 pt-[2px] text-lg font-medium leading-none" : "shrink-0 text-lg font-medium"}>
                   1.
