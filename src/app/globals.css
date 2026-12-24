@@ -267,6 +267,94 @@
   object-fit: contain;
 }
 
+/* ── 选择题选项：试卷式自适应 4/2/1 列网格 ─────────────────
+   列数由 src/lib/use-adaptive-choices-grid.ts 按真实渲染宽度测量后写入
+   --choices-columns / data-choice-columns；首帧用 --choices-columns 的 fallback 4。
+   默认不带卡片边框，保持试卷选项的紧凑观感；回顾页的对错配色由组件上的状态类负责。 */
+.choices-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--choices-columns, 4), minmax(0, 1fr));
+  gap: 0.35em 1.35em;
+  align-items: first baseline;
+  clear: both;
+  width: 100%;
+  min-width: 0;
+  /* 与题干/旧版选项一致：18px（text-lg）；回顾页选项自有 text-base（16px）可覆盖 */
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+}
+.choices-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 1.75rem;
+}
+/* 单选/多选控件（圆圈/方框）与选项内容垂直居中：不再用固定 padding-top 估基线，
+   否则圆圈会相对文字/公式偏上；align-self:center 按选项内容实际高度居中。 */
+.choices-control {
+  align-self: center;
+  line-height: 1;
+}
+.choices-label {
+  flex-shrink: 0;
+  font-family: "Times New Roman", "SimSun", "宋体", "Songti SC", "STSong", serif;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.choices-content {
+  flex: 1 1 0%;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.8;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.choices-content p {
+  display: inline;
+  margin: 0;
+  line-height: inherit;
+}
+.choices-grid[data-choice-columns="1"] .choices-content {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.choices-grid[data-choices-measuring="true"] .choices-content {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.choices-content .katex {
+  display: inline-block;
+  vertical-align: baseline;
+  padding: 0.2em 0.15em;
+  white-space: nowrap;
+}
+.choices-content .katex.choices-math-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+/* 独立公式块保持全局 .katex-display 的横向滚动行为，不被上面的 inline 规则压成行内 */
+.choices-content .katex-display {
+  padding: 0.35em 0;
+}
+.choices-content .katex-display > .katex {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+/* 选项图片：按内容自然宽度内联排布，覆盖 .font-question img 的 18rem 限高 */
+.choices-content img {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  max-height: 12rem;
+  margin: 0.2em 0;
+  object-fit: contain;
+}
+
 /* 语文「加点字」：每个汉字下方一个小点（着重号）。
    用 background 画点而不是 text-emphasis，原因是浏览器对 text-emphasis 的距离
    没有可调参数；这里 --dot-gap 控制点与文字的间距，--dot-size 控制点的直径。 */

@@ -2,36 +2,20 @@
 
 import { cn } from "@/lib/utils"
 import { normalizeChoiceAnswer } from "@/lib/answer-check"
-import { MDXRemote, MDXRemoteSerializeResult } from 'next-mdx-remote'
 import { useMDXComponents } from '@/mdx-components'
+import {
+  ChoiceContent,
+  ChoiceGrid,
+  optionLetter,
+  type ChoiceOption,
+} from "@/components/question/ChoiceGrid"
 
-type Option = {
-  id: string
-  label: string
-  labelMdx?: MDXRemoteSerializeResult | null
-}
-
-type LayoutType = "vertical" | "two-columns" | "four-columns"
+type Option = ChoiceOption
 
 interface ChoiceReviewProps {
   options: Option[]
   correctAnswer: string
   userAnswer: string | null
-}
-
-function getLayoutType(options: Option[]): LayoutType {
-  const totalChars = options.reduce((sum, option) => sum + option.label.length, 0)
-  const avgChars = totalChars / options.length
-
-  if (avgChars > 20) {
-    return "vertical"
-  }
-
-  if (avgChars < 12) {
-    return "four-columns"
-  }
-
-  return "two-columns"
 }
 
 export function ChoiceReview({ options, correctAnswer, userAnswer }: ChoiceReviewProps) {
@@ -44,18 +28,13 @@ export function ChoiceReview({ options, correctAnswer, userAnswer }: ChoiceRevie
   const userLettersKey = [...userLetters].sort().join("")
   const correctLettersKey = [...correctLetters].sort().join("")
   const isCorrect = userLettersKey.length > 0 && userLettersKey === correctLettersKey
-  const layoutType = getLayoutType(options)
-
-  const gridClass =
-    layoutType === "vertical"
-      ? "flex flex-col gap-3"
-      : layoutType === "two-columns"
-        ? "grid grid-cols-2 gap-3"
-        : "grid grid-cols-2 gap-3 sm:grid-cols-4"
 
   return (
-    <div className={cn(gridClass, "font-question")}>
-      {options.map((option) => {
+    <ChoiceGrid
+      options={options}
+      className="font-question"
+      deps={[userAnswer, correctAnswer]}
+      renderItem={(option) => {
         const optionKey = normalizeChoiceAnswer(option.id)
         const isSelected = userLetters.includes(optionKey)
         const isCorrectOption = correctLetters.includes(optionKey)
@@ -83,29 +62,15 @@ export function ChoiceReview({ options, correctAnswer, userAnswer }: ChoiceRevie
           <div
             key={option.id}
             className={cn(
-              "rounded-lg border px-4 py-2 text-base",
+              "choices-item rounded-md border px-2 py-1.5 text-base",
               style
             )}
           >
-            {/^[A-Za-z]$/.test(option.id) ? (
-              <span className="font-medium">{option.id.toUpperCase()}.</span>
-            ) : (
-              <span className="font-medium">{option.id.toUpperCase()}</span>
-            )}{" "}
-            {option.labelMdx ? (
-              <MDXRemote
-                {...option.labelMdx}
-                components={{
-                  ...components,
-                  p: (props) => <span>{props.children}</span>,
-                }}
-              />
-            ) : (
-              option.label
-            )}
+            <span className="choices-label">{optionLetter(option.id)}</span>
+            <ChoiceContent option={option} components={components} />
           </div>
         )
-      })}
-    </div>
+      }}
+    />
   )
 }
