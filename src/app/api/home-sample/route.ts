@@ -1,9 +1,14 @@
 import { NextResponse } from "next/server"
+import type { MDXRemoteSerializeResult } from "next-mdx-remote"
+import { serialize } from "next-mdx-remote/serialize"
+import remarkGfm from "remark-gfm"
+import remarkMath from "remark-math"
+import rehypeKatex from "rehype-katex"
+
 import { prisma } from "@/lib/prisma"
+import { escapeLatexBraces } from "@/lib/mdx-text"
 import { subjectToRoute, categoryToRoute } from "@/constants/subjects"
 import {
-  HOME_SAMPLE_MAX_LEN,
-  HOME_SAMPLE_MIN_LEN,
   HOME_SAMPLE_OPTION_IDS,
   inspectHomeSample,
   type HomeSampleOption,
@@ -12,29 +17,49 @@ import {
 /**
  * 首页「免登录试一道」的取题 / 判分接口。
  *
- * - GET  取一道**北京高考真题里的纯文本单选**（只回题干与选项，**不下发答案**）
+ * - GET  取一道**北京高考真题里的单选**（只回题干与选项，**不下发答案**）
  * - POST 提交所选项，服务端判定对错并回解析（原卷没解析时只回答案）+「继续练」链接
  *
- * 取题口径（首页是纯文本渲染，任一项不满足都会让体验位难用，
- * 具体判据集中在 `src/lib/home-sample.ts`，这里只负责「按学科轮换 + 取题」）：
+ * 取题口径（具体判据集中在 `src/lib/home-sample.ts`，这里只负责「按学科轮换 + 取题」）：
  * 1. 真题里的单选、四个选项、答案是大写字母且在选项内；
- * 2. 题干**和选项**都不能含图片 / 表格 / 公式 / 裸 LaTeX（真题学科变多后，
- *    图、公式大量躲在选项里，只查题干会漏）；
- * 3. 题干不能靠图/表才能做（「如图」「下表」），也不能是题组里的一小问；
+ * 2. 题干和选项支持公式（KaTeX）、图片（`![]()` / `<QImg>`）、GFM 表格与 `<Dot>`/`<U>`
+ *    语义标签，统一由 MDX 渲染；非法图片 / 解析不了的公式 / 未知标签会被判据筛掉；
+ * 3. 图/表指代、题组小问、试卷级说明不能被绕过；
  * 4. 题目必须**自包含**：材料在题组（QuestionGroup）里、题干里没有的题一律不要
  *    —— 语文的阅读/文言文/古诗/文学类都是这种，只发小问没法做（与英语同理）；
- * 5. `<Dot>` `<U>` 这类语义标签不算问题，展示前去掉标签本身（见 stripInlineTags）；
+ * 5. 占位选项（化学截图题的 A/B/C/D）仅在题干图片或表格承载选项内容时放行；
  * 6. **按学科轮换**：先随机学科再随机题，避免题多的科目垄断体验位。
  */
 
 const OPTION_IDS: readonly string[] = [...HOME_SAMPLE_OPTION_IDS]
+
+const mdxOptions = {
+  remarkPlugins: [remarkGfm, remarkMath],
+  rehypePlugins: [rehypeKatex],
+}
+
+/** 与主站做题页 / 回顾页同口径序列化 MDX；失败返回 null，由调用方跳过该题 */
+async function serializeSampleMdx(text: string): Promise<MDXRemoteSerializeResult | null> {
+  const source = text.trim()
+  if (!source) return null
+  try {
+    return await serialize(escapeLatexBraces(source), { mdxOptions })
+  } catch {
+    return null
+  }
+}
+
+interface SerializedOption extends HomeSampleOption {
+  labelMdx: MDXRemoteSerializeResult | null
+}
 
 interface SampleQuestion {
   id: string
   subject: string
   topic: string
   prompt: string
-  options: HomeSampleOption[]
+  promptMdx: MDXRemoteSerializeResult | null
+  options: SerializedOption[]
   /** 该题原卷是否带解析（没有的话首页只揭晓答案并提示去题库看） */
   analysisAvailable: boolean
   continueHref: string
@@ -53,7 +78,8 @@ const PICK_TRIES = 40
 
 async function candidatePool(): Promise<Record<string, Bucket>> {
   if (poolCache && Date.now() - poolCache.at < POOL_TTL_MS) return poolCache.bySubject
-  // SQL 只做便宜、无转义坑的预筛；更细的判定（图指代 / 标签 / 选项）在 JS 里做，
+  // SQL 只做便宜、无转义坑的预筛（文本长度、图片/公式/表格合法性都在 JS 里判定，
+  // 因为图片语法和 LaTeX 会把原文撑长，原始长度不等于可见正文长度）；
   // 与 scripts/audit-home-sample.ts 共用同一套 inspectHomeSample()
   const rows = await prisma.$queryRaw<
     {
@@ -72,14 +98,6 @@ async function candidatePool(): Promise<Record<string, Bucket>> {
     WHERE q."questionType" = 'single'
       AND q.answer ~ '^[A-Da-d]$'
       AND q.source LIKE '%真题%'
-      AND length(q.content) BETWEEN ${HOME_SAMPLE_MIN_LEN} AND ${HOME_SAMPLE_MAX_LEN}
-      -- 图片 / 公式：题干与选项都要干净
-      AND q.content NOT LIKE '%![%'
-      AND q.content NOT LIKE '%<QImg%'
-      AND q.content NOT LIKE '%$%'
-      AND coalesce(q.options::text, '') NOT LIKE '%![%'
-      AND coalesce(q.options::text, '') NOT LIKE '%<QImg%'
-      AND coalesce(q.options::text, '') NOT LIKE '%$%'
       -- 自包含：材料在题组里、题干里没有的题不要（语文阅读类全是这种）
       AND NOT EXISTS (
         SELECT 1
@@ -94,8 +112,7 @@ async function candidatePool(): Promise<Record<string, Bucket>> {
   const bySubject: Record<string, Bucket> = {}
   for (const r of rows) {
     // 建池时就跑一遍与下发完全相同的判据：这样「池量」= 真正能上首页的题量，
-    // log2(池量) 的权重才准（只按 SQL 粗筛计数会把「后面一定会被拒」的题也算进去，
-    // 实测会让地理这类图多的科目被多分到出镜率）。
+    // log2(池量) 的权重才准（只按 SQL 粗筛计数会把「后面一定会被拒」的题也算进去）。
     const verdict = inspectHomeSample({ content: r.content, options: r.options, answer: r.answer })
     if (!verdict.ok) continue
     const bucket = (bySubject[r.subject] ??= { withAnalysis: [], withoutAnalysis: [] })
@@ -116,13 +133,9 @@ function continueHrefFor(subject: string, category: string | null): string {
 /**
  * 学科权重：**log2(池量)**。
  *
- * 为什么不用「每科等权」：池子只有 1–2 道的学科（数学 1、物理 2）等权时就占了 1/7 的出镜率，
- * 等于反复同一道题；而池子 151 道的历史也只有 1/7。log2 让「题多的科多出镜、题少的科少出镜」，
- * 又不像线性按题量加权那样把薄池学科压到几乎不出现。
- *
- * 末尾 **+1**：log2(池量) 在池量 = 1 时是 0（数学池正好只有 1 道），那样该学科会
- * 彻底从首页消失；+1 相当于给每个学科一个基础出镜率，数学（1 道）权重 1、物理（2 道）2，
- * 既不会消失，也不会像等权时那样占 1/7。若只想「池量 +1 再取 log2」，改成 `Math.log2(n + 1)`。
+ * 为什么不用「每科等权」：池子很小的学科等权时会占据过高的出镜率，等于反复同一道题；
+ * log2 让「题多的科多出镜、题少的科少出镜」，又不像线性按题量加权那样把薄池学科压到
+ * 几乎不出现。末尾 **+1**：给每个学科一个基础出镜率，池量很少的学科也不会彻底消失。
  */
 const poolWeight = (n: number): number => Math.log2(n) + 1
 
@@ -132,9 +145,8 @@ const poolWeight = (n: number): number => Math.log2(n) + 1
  * 用 Efraimidis–Spirakis：每个学科抽 key = random^(1/w)，按 key 降序排列，
  * 得到的就是「按权重抽第一个、剩下的再按权重抽第二个……」的合法顺序。
  *
- * 之前这里是 `[...subjects].sort(() => Math.random() - 0.5)` —— 这是经典反模式：
- * V8 的 sort 是 TimSort/插入排序，随机比较器不产生均匀排列，而是偏向数组的某些位置；
- * 而数组顺序又是 SQL 返回行的顺序，结果实测配比 10%~20%（χ²=69），完全不是「随机学科」。
+ * 不用 `sort(() => Math.random() - 0.5)`：V8 的 sort 是 TimSort/插入排序，
+ * 随机比较器不产生均匀排列，而数组顺序又是 SQL 返回行的顺序，会严重偏向某些学科。
  */
 function weightedSubjectOrder(
   subjects: string[],
@@ -150,6 +162,37 @@ function weightedSubjectOrder(
     .filter((x) => x.w > 0)
     .sort((a, b) => b.key - a.key)
     .map((x) => x.subject)
+}
+
+async function serializeSample(
+  q: {
+    id: string
+    subject: string
+    category: string | null
+    analysis: string | null
+  },
+  verdict: { prompt: string; options: HomeSampleOption[] },
+): Promise<SampleQuestion | null> {
+  const promptMdx = await serializeSampleMdx(verdict.prompt)
+  if (!promptMdx) return null
+  const options: SerializedOption[] = []
+  for (const option of verdict.options) {
+    // 占位选项（label 为空）只显示字母，不需要序列化空 MDX
+    const labelMdx = option.label ? await serializeSampleMdx(option.label) : null
+    if (option.label && !labelMdx) return null
+    options.push({ ...option, labelMdx })
+  }
+  const analysis = String(q.analysis || "").trim()
+  return {
+    id: q.id,
+    subject: q.subject,
+    topic: q.category || "选择",
+    prompt: verdict.prompt,
+    promptMdx,
+    options,
+    analysisAvailable: analysis.length > 0,
+    continueHref: continueHrefFor(q.subject, q.category),
+  }
 }
 
 async function pickQuestion(): Promise<SampleQuestion | null> {
@@ -197,16 +240,9 @@ async function pickQuestion(): Promise<SampleQuestion | null> {
           answer: q.answer,
         })
         if (!verdict.ok) continue
-        const analysis = String(q.analysis || "").trim()
-        return {
-          id: q.id,
-          subject: q.subject,
-          topic: q.category || "选择",
-          prompt: verdict.prompt,
-          options: verdict.options,
-          analysisAvailable: analysis.length > 0,
-          continueHref: continueHrefFor(q.subject, q.category),
-        }
+        const serialized = await serializeSample(q, verdict)
+        if (!serialized) continue
+        return serialized
       }
     }
   }
@@ -243,11 +279,14 @@ export async function POST(req: Request) {
     if (!OPTION_IDS.includes(correctOptionId)) {
       return NextResponse.json({ error: "该题暂无标准答案" }, { status: 409 })
     }
+    const analysis = String(q.analysis || "").trim()
+    const analysisMdx = analysis ? await serializeSampleMdx(analysis) : null
     return NextResponse.json(
       {
         correct: selected === correctOptionId,
         correctOptionId,
-        analysis: String(q.analysis || "").trim(),
+        analysis,
+        analysisMdx,
         continueHref: continueHrefFor(q.subject, q.category),
       },
       { headers: { "Cache-Control": "no-store" } },

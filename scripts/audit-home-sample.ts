@@ -1,14 +1,13 @@
 /**
  * 首页「先做一道真题」体验位的取题池自检。
  *
- * 背景：首页那块是纯文本渲染（不渲染 Markdown/图片/KaTeX/MDX 标签），
- * 真题录入学科变多以后，图/公式大量躲在**选项**里，语文材料题只发小问也没法做。
+ * 背景：首页那块与内部做题页一样走 MDX 渲染（公式 / 图片 / GFM 表格 / <Dot> / <U>），
  * 取题判据集中在 `src/lib/home-sample.ts`，接口 `/api/home-sample` 与这个脚本共用同一套逻辑。
  *
  * 用途（每次新录入一批真题后跑一遍，别让体验位再漏筛）：
  * 1. 逐学科统计「真正能上首页」的题量 —— 某学科剩 0 说明该科体验位会消失；
- * 2. 按原因统计被排除的题量（图/表/公式/图指代/题组小问/材料不在题干里…）；
- * 3. 抽样打印最终会展示的题干与选项（确认 `<Dot>` 已被去掉、没有残留标记）。
+ * 2. 按原因统计被排除的题量（坏图片 / 非法公式 / 图指代 / 题组小问 / 材料不在题干里…）；
+ * 3. 抽样打印最终会展示的题干与选项（含公式、图片、表格、加点标记的 MDX 源）。
  *
  * 用法（cwd 必须是项目根）：
  *   npx tsx scripts/audit-home-sample.ts                # 全学科汇总 + 每科 1 例
@@ -21,8 +20,6 @@ import "dotenv/config"
 import { Pool } from "pg"
 
 import {
-  HOME_SAMPLE_MAX_LEN,
-  HOME_SAMPLE_MIN_LEN,
   inspectHomeSample,
   type HomeSampleReject,
 } from "../src/lib/home-sample"
@@ -47,13 +44,7 @@ const POOL_SQL = `
   WHERE q."questionType" = 'single'
     AND q.answer ~ '^[A-Da-d]$'
     AND q.source LIKE '%真题%'
-    AND length(q.content) BETWEEN $1 AND $2
-    AND q.content NOT LIKE '%![%'
-    AND q.content NOT LIKE '%<QImg%'
-    AND q.content NOT LIKE '%$%'
-    AND coalesce(q.options::text, '') NOT LIKE '%![%'
-    AND coalesce(q.options::text, '') NOT LIKE '%<QImg%'
-    AND coalesce(q.options::text, '') NOT LIKE '%$%'
+    -- 长度、图片/公式/表格合法性都在 JS 判据里做（图片语法和 LaTeX 会撑长原文）
     AND NOT EXISTS (
       SELECT 1
       FROM "GroupItem" gi
@@ -99,9 +90,11 @@ const REASON_LABEL: Record<HomeSampleReject, string> = {
   "too-short": "题干太短",
   "too-long": "题干太长(>420)",
   image: "含图片",
+  "bad-image": "图片地址/标记不合格",
   table: "含表格",
-  math: "含公式/LaTeX",
-  "figure-ref": "提到图或表",
+  math: "公式/LaTeX 不合格",
+  "figure-ref": "提到图但无图/表",
+  "table-ref": "提到表但无表/图",
   "paper-note": "试卷级说明",
   "underline-ref": "说画线/加点却没标记",
   "group-hint": "题组小问/据此回答",
@@ -124,9 +117,7 @@ function printSample(r: Row, prompt: string, options: { id: string; label: strin
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL })
   try {
-    const poolRows = (
-      await pool.query<Row>(POOL_SQL, [HOME_SAMPLE_MIN_LEN, HOME_SAMPLE_MAX_LEN])
-    ).rows
+    const poolRows = (await pool.query<Row>(POOL_SQL)).rows
     const rawRows = (await pool.query<Row>(RAW_SQL)).rows
 
     // 1) 原因分布（基于粗口径全集；材料在题干外的那一层单独统计）
@@ -190,7 +181,7 @@ async function main() {
       }`,
     )
 
-    // 3) 抽样：确认去掉 `<Dot>` 后读得通、没有残留标记
+    // 3) 抽样：查看最终交给 MDX 渲染的题干与选项源
     console.log(`\n== 三、抽样（每科 ${SAMPLES} 例，看实际会展示的文本） ==`)
     for (const [s] of [...bySubject.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
       if (SUBJECT && s !== SUBJECT) continue
@@ -201,13 +192,33 @@ async function main() {
       }
     }
 
-    // 4) 兜底校验：最终文本里不允许残留任何标记
+    // 4) 兜底校验：题池里的标记都必须能被 MDX 管线处理
+    const allowedTagRe = /<\/?(?:Dot|U|Center|RightAlign|Sup|Sub|B|I|Small|Em|Strong|br)(?:\s[^<>]*)?\/?>/gi
     const bad = eligible.filter((e) => {
-      const all = [e.prompt, ...e.options.map((o) => o.label)].join("\n")
-      return /!\[[^\]]*\]\(|<QImg|\$|<Dot>|<\/Dot>|<U>|<\/U>|\*\*/i.test(all)
+      const texts = [e.prompt, ...e.options.map((o) => o.label)]
+      return texts.some((text) => {
+        if (/\*\*/.test(text)) return true
+        const withoutImages = text
+          .replace(/<QImg\b[^>]*\/?>/gi, "")
+          .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+        if (/!\[|<QImg/i.test(withoutImages)) return true
+        if (/<\/?[A-Za-z][^<>]*>/.test(withoutImages.replace(allowedTagRe, ""))) return true
+        return false
+      })
     })
-    console.log("\n== 四、残留标记检查 ==")
-    console.log(bad.length === 0 ? "  PASS：题池里没有残留的图片/公式/标签标记" : `  FAIL：${bad.length} 道仍有残留`)
+    const featureCounts = { formula: 0, image: 0, table: 0, dot: 0 }
+    for (const e of eligible) {
+      const all = [e.prompt, ...e.options.map((o) => o.label)].join("\n")
+      if (/\$|\\[A-Za-z]{2,}/.test(all)) featureCounts.formula += 1
+      if (/!\[[^\]]*\]\(|<QImg/i.test(all)) featureCounts.image += 1
+      if (/^\s*\|/m.test(all)) featureCounts.table += 1
+      if (/<Dot>|<U>/i.test(all)) featureCounts.dot += 1
+    }
+    console.log("\n== 四、MDX 标记检查 ==")
+    console.log(
+      `  题池特征：公式 ${featureCounts.formula} 道、图片 ${featureCounts.image} 道、表格 ${featureCounts.table} 道、加点/画线 ${featureCounts.dot} 道`,
+    )
+    console.log(bad.length === 0 ? "  PASS：题池里的公式/图片/表格/加点标记都可以交给 MDX 渲染" : `  FAIL：${bad.length} 道仍有无法渲染的标记`)
     for (const b of bad.slice(0, 5)) {
       console.log(`   - ${b.row.id} ${clip(b.prompt.replace(/\n/g, " "), 80)}`)
     }

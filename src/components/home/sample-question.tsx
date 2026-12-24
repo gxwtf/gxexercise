@@ -3,22 +3,35 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { ArrowUpRight, RotateCcw } from "lucide-react"
+import { MDXRemote, type MDXRemoteSerializeResult } from "next-mdx-remote"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useMDXComponents } from "@/mdx-components"
+import { ChoiceContent, ChoiceGrid, optionLetter } from "@/components/question/ChoiceGrid"
+import { cn } from "@/lib/utils"
 
 /**
  * 首页「免登录试一道」：题目全部来自北京高考真题（`/api/home-sample`）。
+ * 题干、选项、解析由服务端按主站同一套 MDX 规则序列化，支持公式、图片、表格、
+ * 加点（<Dot>）与下划线（<U>）；选项沿用内部做题页的试卷式无边框选项网格。
  * 先选（不揭晓）→ 点「看看答案」才判分；判分前也能「换一道」。
  */
+
+interface SampleOption {
+  id: string
+  label: string
+  labelMdx: MDXRemoteSerializeResult | null
+}
 
 interface Sample {
   id: string
   subject: string
   topic: string
   prompt: string
-  options: { id: string; label: string }[]
+  promptMdx: MDXRemoteSerializeResult | null
+  options: SampleOption[]
   analysisAvailable: boolean
   continueHref: string
 }
@@ -27,10 +40,18 @@ interface GradeResult {
   correct: boolean
   correctOptionId: string
   analysis: string
+  analysisMdx: MDXRemoteSerializeResult | null
   continueHref: string
 }
 
 type Status = "loading" | "idle" | "grading" | "done" | "error"
+
+/** 题干只有一张图（化学截图题）：题号与图片顶端对齐，图片占满内容宽度 */
+function isImageOnlyStem(text?: string) {
+  if (!text) return false
+  const t = text.trim()
+  return /^!\[[^\]]*\]\([^)]*\)$/.test(t) || /^<QImg\b[^>]*\/>$/.test(t)
+}
 
 export default function SampleQuestion() {
   const [sample, setSample] = useState<Sample | null>(null)
@@ -39,6 +60,7 @@ export default function SampleQuestion() {
   const [status, setStatus] = useState<Status>("loading")
   const [error, setError] = useState<string>("")
   const alive = useRef(true)
+  const components = useMDXComponents()
 
   const load = useCallback(async () => {
     setStatus("loading")
@@ -96,16 +118,44 @@ export default function SampleQuestion() {
     }
   }, [sample, selected, status])
 
-  const optionVariant = (id: string) => {
+  /** 选项文字色：对/错/未选，全部成对写浅深两套 */
+  const optionTextClass = (id: string) => {
     if (status === "done" && result) {
-      if (id === result.correctOptionId)
-        return "border-green-500 bg-green-50 text-green-700 dark:border-green-400 dark:bg-green-950 dark:text-green-300"
-      if (id === selected)
-        return "border-red-500 bg-red-50 text-red-700 dark:border-red-400 dark:bg-red-950 dark:text-red-300"
-      return "border-border text-muted-foreground"
+      if (id === result.correctOptionId) return "text-green-700 dark:text-green-300"
+      if (id === selected) return "text-red-700 dark:text-red-300"
+      return "text-muted-foreground"
     }
-    if (id === selected) return "border-primary bg-accent text-accent-foreground"
-    return "border-border bg-background text-foreground hover:bg-muted"
+    return "text-foreground"
+  }
+
+  /** 选项左侧单选圆点：去掉卡片边框，和内部做题页的选项观感保持一致 */
+  const optionIndicatorClass = (id: string) => {
+    if (status === "done" && result) {
+      if (id === result.correctOptionId) {
+        return "border-green-600 bg-green-50 dark:border-green-400 dark:bg-green-950/40"
+      }
+      if (id === selected) {
+        return "border-red-600 bg-red-50 dark:border-red-400 dark:bg-red-950/40"
+      }
+      return "border-border"
+    }
+    if (id === selected) return "border-primary bg-primary"
+    return "border-input group-hover:border-ring"
+  }
+
+  const optionDotClass = (id: string) => {
+    if (status === "done" && result) {
+      if (id === result.correctOptionId) return "bg-green-600 dark:bg-green-300"
+      if (id === selected) return "bg-red-600 dark:bg-red-300"
+    }
+    return "bg-primary-foreground"
+  }
+
+  const optionDotVisible = (id: string) => {
+    if (status === "done" && result) {
+      return id === result.correctOptionId || id === selected
+    }
+    return id === selected
   }
 
   return (
@@ -144,22 +194,63 @@ export default function SampleQuestion() {
 
         {sample && status !== "error" && (
           <>
-            <p className="whitespace-pre-wrap text-base leading-relaxed text-foreground">{sample.prompt}</p>
-
-            <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="选择你的答案">
-              {sample.options.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  onClick={() => setSelected(opt.id)}
-                  disabled={status === "grading" || status === "done"}
-                  aria-pressed={selected === opt.id}
-                  className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors disabled:cursor-default ${optionVariant(opt.id)}`}
+            <div className="bg-background font-question">
+              <div className={isImageOnlyStem(sample.prompt) ? "flex items-start gap-1" : "flex items-baseline gap-1"}>
+                <span className={isImageOnlyStem(sample.prompt) ? "shrink-0 pt-[2px] text-lg font-medium leading-none" : "shrink-0 text-lg font-medium"}>
+                  1.
+                </span>
+                <div
+                  className={cn(
+                    "min-w-0 flex-1 text-lg font-medium text-foreground",
+                    isImageOnlyStem(sample.prompt) && "qimage-full mt-[3px]",
+                  )}
                 >
-                  <span className="mt-0.5 shrink-0 font-medium">{opt.id}</span>
-                  <span className="whitespace-pre-wrap">{opt.label}</span>
-                </button>
-              ))}
+                  {sample.promptMdx ? (
+                    <MDXRemote {...sample.promptMdx} components={components} />
+                  ) : (
+                    <span className="whitespace-pre-wrap">{sample.prompt}</span>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4">
+                <ChoiceGrid
+                  options={sample.options}
+                  className="font-question font-medium"
+                  deps={[sample.id, status, selected, result?.correctOptionId]}
+                  renderItem={(opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setSelected(opt.id)}
+                      disabled={status === "grading" || status === "done"}
+                      aria-pressed={selected === opt.id}
+                      className={cn(
+                        "choices-item group w-full cursor-pointer rounded-sm bg-transparent p-0 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-default",
+                        optionTextClass(opt.id),
+                      )}
+                    >
+                      <span className="choices-control flex shrink-0 items-center">
+                        <span
+                          className={cn(
+                            "inline-flex size-4 items-center justify-center rounded-full border transition-colors",
+                            optionIndicatorClass(opt.id),
+                          )}
+                          aria-hidden="true"
+                        >
+                          {optionDotVisible(opt.id) && (
+                            <span className={cn("size-1.5 rounded-full", optionDotClass(opt.id))} />
+                          )}
+                        </span>
+                      </span>
+                      <span className="choices-label">{optionLetter(opt.id)}</span>
+                      {(opt.label || opt.labelMdx) && (
+                        <ChoiceContent option={opt} components={components} />
+                      )}
+                    </button>
+                  )}
+                />
+              </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -201,13 +292,17 @@ export default function SampleQuestion() {
             </div>
 
             {status === "done" && result && (
-              <div className="rounded-lg border border-border bg-muted/40 p-3">
-                <p className="mb-1 text-xs font-medium text-muted-foreground">
-                  {result.analysis ? "解析" : "说明"}
-                </p>
-                <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-                  {result.analysis || "这道真题的原卷没有附解析，可以去题库里看答案与同类题。"}
-                </p>
+              <div className="space-y-2 border-t border-border pt-4">
+                <p className="text-sm font-medium text-muted-foreground">{result.analysis ? "解析" : "说明"}</p>
+                {result.analysisMdx ? (
+                  <div className="prose max-w-none font-question dark:prose-invert">
+                    <MDXRemote {...result.analysisMdx} components={components} />
+                  </div>
+                ) : (
+                  <p className="whitespace-pre-wrap font-question text-sm leading-relaxed text-foreground">
+                    {result.analysis || "这道真题的原卷没有附解析，可以去题库里看答案与同类题。"}
+                  </p>
+                )}
               </div>
             )}
           </>
