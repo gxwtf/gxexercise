@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma"
+import { accountAvatarUrl } from "@/lib/avatar-hosts"
 
 import type { LeaderboardMetric, LeaderboardPeriod, LeaderboardRow } from "./leaderboard-shared"
 
@@ -51,7 +52,7 @@ export async function getLeaderboard(opts: {
   const orderBy =
     metric === "count" ? `questions DESC, score DESC` : `score DESC, questions DESC`
 
-  const rows = await prisma.$queryRawUnsafe<LeaderboardRow[]>(
+  const rawRows = await prisma.$queryRawUnsafe<Omit<LeaderboardRow, "avatarUrl">[]>(
     `
     WITH best AS (
       SELECT s."userId" AS uid,
@@ -84,6 +85,12 @@ export async function getLeaderboard(opts: {
     subj,
     limit
   )
+
+  // 头像地址不在本地库里：按 userId 走主站 /avatar 接口（与主站榜单同一套缓存策略）
+  const rows: LeaderboardRow[] = rawRows.map((row) => ({
+    ...row,
+    avatarUrl: accountAvatarUrl(Number(row.userId)),
+  }))
 
   return { rows, start, end }
 }

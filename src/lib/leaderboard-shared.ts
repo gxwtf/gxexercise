@@ -5,6 +5,8 @@ export type LeaderboardPeriod = "week" | "month"
 export interface LeaderboardRow {
   userId: number
   name: string
+  /** 广学账号头像地址（主站 /avatar?userId=…，由 RankAvatar 走 next/image 缓存） */
+  avatarUrl: string | null
   questions: number
   score: number
 }

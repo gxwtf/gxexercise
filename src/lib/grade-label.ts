@@ -23,6 +23,4 @@ export function gradeLabel(grade: number | null | undefined): string | null {
 }
 
 /** 头像地址：广学账号的公开头像接口（按 userId，未设置头像时回退 Gravatar/默认图） */
-export function accountAvatarUrl(userId: number | null | undefined): string | null {
-  return userId ? `https://gxwtf.cn/avatar?userId=${userId}` : null
-}
+export { accountAvatarUrl } from "@/lib/avatar-hosts"

@@ -4,6 +4,7 @@ import { cookies } from "next/headers"
 import { getIronSession } from "iron-session"
 import { sessionOptions, type SessionData } from "@/lib/iron"
 import { getLeaderboard, getLeaderboardSubjects, getMyRank } from "@/lib/leaderboard"
+import { accountAvatarUrl } from "@/lib/avatar-hosts"
 import { subjectLabel, type LeaderboardPeriod } from "@/lib/leaderboard-shared"
 import { LeaderboardList } from "@/components/leaderboard/LeaderboardList"
 import { LeaderboardControls } from "@/components/leaderboard/LeaderboardControls"
@@ -27,6 +28,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps) {
 
   const session = await getIronSession<SessionData>(await cookies(), sessionOptions)
   const userId = session.userid || 0
+  const myAvatarUrl = accountAvatarUrl(userId)
 
   const [{ rows: studyRows, start, end }, { rows: scoreRows }, myRank] = await Promise.all([
     getLeaderboard({ period, metric: "count", subject, limit: 50 }),
@@ -66,6 +68,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps) {
           myRank={myRank?.rankCount ?? null}
           myTotalUsers={myRank?.totalUsers ?? null}
           myName={myRank?.name ?? null}
+          myAvatarUrl={myAvatarUrl}
           myQuestions={myRank?.questions ?? null}
           myScore={myRank?.score ?? null}
         />
@@ -77,6 +80,7 @@ export default async function LeaderboardPage({ searchParams }: PageProps) {
           myRank={myRank?.rankScore ?? null}
           myTotalUsers={myRank?.totalUsers ?? null}
           myName={myRank?.name ?? null}
+          myAvatarUrl={myAvatarUrl}
           myQuestions={myRank?.questions ?? null}
           myScore={myRank?.score ?? null}
         />

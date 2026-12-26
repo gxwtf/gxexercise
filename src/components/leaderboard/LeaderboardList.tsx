@@ -2,7 +2,7 @@ import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 import { Trophy } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { RankAvatar } from "@/components/RankAvatar"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
@@ -21,13 +21,9 @@ export interface LeaderboardListProps {
   myRank?: number | null
   myTotalUsers?: number | null
   myName?: string | null
+  myAvatarUrl?: string | null
   myQuestions?: number | null
   myScore?: number | null
-}
-
-function initials(name: string) {
-  const t = (name || "匿名").trim()
-  return t.slice(0, 2).toUpperCase()
 }
 
 function rankTone(rank: number) {
@@ -51,6 +47,7 @@ export function LeaderboardList({
   href,
   myRank,
   myName,
+  myAvatarUrl,
   myQuestions,
   myScore,
 }: LeaderboardListProps) {
@@ -86,9 +83,11 @@ export function LeaderboardList({
                 <span className={cn("inline-flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-semibold tabular-nums", rankTone(myRank))}>
                   {myRank}
                 </span>
-                <Avatar className="size-8 shrink-0">
-                  <AvatarFallback className="bg-brand/10 text-brand">{initials(myName || "我")}</AvatarFallback>
-                </Avatar>
+                <RankAvatar
+                  src={myAvatarUrl}
+                  name={myName || "我"}
+                  fallbackClassName="bg-brand/10 text-brand"
+                />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-foreground">
                     {myName || "我"}
@@ -107,9 +106,11 @@ export function LeaderboardList({
                   <span className={cn("inline-flex size-6 shrink-0 items-center justify-center rounded-md text-xs font-semibold tabular-nums", rankTone(idx + 1))}>
                     {idx + 1}
                   </span>
-                  <Avatar className="size-8 shrink-0">
-                    <AvatarFallback className={idx < 3 ? "bg-brand/10 text-brand" : undefined}>{initials(row.name)}</AvatarFallback>
-                  </Avatar>
+                  <RankAvatar
+                    src={row.avatarUrl}
+                    name={row.name}
+                    fallbackClassName={idx < 3 ? "bg-brand/10 text-brand" : undefined}
+                  />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-foreground">{row.name}</p>
                     <p className="truncate text-xs text-muted-foreground">
@@ -152,11 +153,11 @@ export function LeaderboardList({
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2.5">
-                        <Avatar className="size-8">
-                          <AvatarFallback className="bg-brand/10 text-brand">
-                            {initials(myName || "我")}
-                          </AvatarFallback>
-                        </Avatar>
+                        <RankAvatar
+                          src={myAvatarUrl}
+                          name={myName || "我"}
+                          fallbackClassName="bg-brand/10 text-brand"
+                        />
                         <span className="truncate text-sm font-medium text-foreground">
                           {myName || "我"}
                           <span className="ml-1 text-xs text-brand">（我）</span>
@@ -191,11 +192,11 @@ export function LeaderboardList({
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2.5">
-                        <Avatar className="size-8">
-                          <AvatarFallback className={rank <= 3 ? "bg-brand/10 text-brand" : undefined}>
-                            {initials(row.name)}
-                          </AvatarFallback>
-                        </Avatar>
+                        <RankAvatar
+                          src={row.avatarUrl}
+                          name={row.name}
+                          fallbackClassName={rank <= 3 ? "bg-brand/10 text-brand" : undefined}
+                        />
                         <span className="truncate text-sm font-medium text-foreground">
                           {row.name}
                           {mine && <span className="ml-1 text-xs text-brand">（我）</span>}
