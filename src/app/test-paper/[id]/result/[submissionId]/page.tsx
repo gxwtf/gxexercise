@@ -16,7 +16,7 @@ export default async function TestPaperResultPage({ params }: PageProps) {
     where: { id },
   })
 
-  if (!testPaper) {
+  if (!testPaper || testPaper.reviewStatus !== "approved") {
     notFound()
   }
 

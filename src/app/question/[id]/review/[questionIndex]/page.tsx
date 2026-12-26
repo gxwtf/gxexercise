@@ -54,7 +54,7 @@ async function buildReviewData(
     },
   })
 
-  if (!questionGroup) {
+  if (!questionGroup || questionGroup.reviewStatus !== "approved") {
     notFound()
   }
 

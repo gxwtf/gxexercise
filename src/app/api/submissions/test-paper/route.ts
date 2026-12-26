@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       where: { id: testPaperId },
     })
 
-    if (!testPaper) {
+    if (!testPaper || testPaper.reviewStatus !== "approved") {
       return NextResponse.json({ error: "Test paper not found" }, { status: 404 })
     }
 
@@ -72,6 +72,7 @@ export async function POST(request: Request) {
           },
         })
 
+        if (!questionGroup || questionGroup.reviewStatus !== "approved") return null
         if (!questionGroup) return null
 
         // 任选一题（二选一 / 三选一）板块：只按用户实际作答的那一题计分

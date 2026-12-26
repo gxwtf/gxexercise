@@ -23,9 +23,9 @@ export async function GET(_request: Request, { params }: RouteContext) {
   const { id } = await params
   const paper = await prisma.testPaper.findUnique({
     where: { id },
-    select: { title: true, subject: true },
+    select: { title: true, subject: true, reviewStatus: true },
   })
-  if (!paper) return NextResponse.json({ error: "试卷不存在" }, { status: 404 })
+  if (!paper || paper.reviewStatus !== "approved") return NextResponse.json({ error: "试卷不存在" }, { status: 404 })
 
   const match = findSourcePdf(paper.title, paper.subject)
   if (!match) {

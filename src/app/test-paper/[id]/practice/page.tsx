@@ -41,14 +41,14 @@ export default async function TestPaperPracticePage({ params }: PageProps) {
     },
   })
 
-  if (!testPaper) {
+  if (!testPaper || testPaper.reviewStatus !== "approved") {
     notFound()
   }
 
   const groupIds = testPaper.paperItems.map((item) => item.itemId)
 
   const questionGroups = await prisma.questionGroup.findMany({
-    where: { id: { in: groupIds } },
+    where: { id: { in: groupIds }, reviewStatus: "approved" },
     include: {
       groupItems: {
         include: { question: true },

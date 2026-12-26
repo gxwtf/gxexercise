@@ -25,6 +25,8 @@ model Question {
   category       String     @db.VarChar(100) @default("")
   year           Int?
   tags           String[]
+  /// 审核状态：approved=通过（前台可见）；pending=待人工审核；archived=旧版/已归档（前台不可见）
+  reviewStatus   String     @default("approved") @db.VarChar(20)
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
@@ -35,6 +37,7 @@ model Question {
   @@index([questionType])
   @@index([category])
   @@index([year])
+  @@index([reviewStatus])
 }
 
 model QuestionGroup {
@@ -53,6 +56,8 @@ model QuestionGroup {
   category     String      @db.VarChar(100)
   tags         String[]
   imageUrl     String?     @db.VarChar(500)
+  /// 审核状态：approved=前台可见；pending=待人工审核；archived=旧版归档
+  reviewStatus String      @default("approved") @db.VarChar(20)
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
@@ -61,6 +66,7 @@ model QuestionGroup {
 
   @@index([subject])
   @@index([category])
+  @@index([reviewStatus])
 }
 
 model GroupItem {
@@ -87,6 +93,12 @@ model TestPaper {
   totalScore  Float?
   duration    Int?
   tags        String[]
+  /// 审核状态：approved=所有用户可见；pending=待人工审核（仅题库管理可见）；archived=旧版归档
+  reviewStatus String     @default("approved") @db.VarChar(20)
+  /// 来源批次（如 auto-2021-2025-blocked）；null 表示普通入库试卷
+  reviewBatch String?     @db.VarChar(64)
+  reviewedBy  String?     @db.VarChar(100)
+  reviewedAt  DateTime?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
 
@@ -95,6 +107,8 @@ model TestPaper {
 
   @@index([subject])
   @@index([year])
+  @@index([reviewStatus])
+  @@index([reviewBatch])
 }
 
 model PaperItem {
@@ -197,6 +211,14 @@ model User {
 
   @@unique([id])
   @@index([id])
+}
+
+/// 整套试卷人工审核的撤销 / 重做栈（每条为字段级前后值补丁，JSON 数组）。
+model PaperReviewState {
+  paperId   String   @id @db.VarChar(64)
+  undoStack Json     @default("[]")
+  redoStack Json     @default("[]")
+  updatedAt DateTime @updatedAt
 }
 
 /// 题库编辑审计日志：谁（管理员）在什么时候改了哪个题组 / 小题的哪些字段。

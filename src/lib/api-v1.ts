@@ -68,7 +68,8 @@ function categoryWhere(raw: string): Prisma.QuestionGroupWhereInput | null {
 }
 
 export function buildGroupWhere(searchParams: URLSearchParams): Prisma.QuestionGroupWhereInput {
-  const where: Prisma.QuestionGroupWhereInput = {}
+  // 仅公开已通过审核的题组（待审核 / 已归档的旧卷不对普通接口暴露）
+  const where: Prisma.QuestionGroupWhereInput = { reviewStatus: "approved" }
 
   const subject = resolveSubject(searchParams.get("subject"))
   if (subject) where.subject = subject
@@ -123,7 +124,7 @@ export function buildGroupWhere(searchParams: URLSearchParams): Prisma.QuestionG
 }
 
 export function buildPaperWhere(searchParams: URLSearchParams): Prisma.TestPaperWhereInput {
-  const where: Prisma.TestPaperWhereInput = {}
+  const where: Prisma.TestPaperWhereInput = { reviewStatus: "approved" }
 
   const subject = resolveSubject(searchParams.get("subject"))
   if (subject) where.subject = subject

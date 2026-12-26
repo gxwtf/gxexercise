@@ -17,12 +17,13 @@ export async function GET(request: Request) {
 
   try {
     const [questions, groups, papers, submissions, bySubject] = await Promise.all([
-      prisma.question.count(),
-      prisma.questionGroup.count(),
-      prisma.testPaper.count(),
+      prisma.question.count({ where: { reviewStatus: "approved" } }),
+      prisma.questionGroup.count({ where: { reviewStatus: "approved" } }),
+      prisma.testPaper.count({ where: { reviewStatus: "approved" } }),
       prisma.questionGroupSubmission.count(),
       prisma.questionGroup.groupBy({
         by: ["subject"],
+        where: { reviewStatus: "approved" },
         _count: { id: true },
       }),
     ])

@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       }
     });
 
-    if (!questionGroup) {
+    if (!questionGroup || questionGroup.reviewStatus !== "approved") {
       return NextResponse.json(
         { success: false, error: "QuestionGroup not found" },
         { status: 404 }

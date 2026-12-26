@@ -54,6 +54,7 @@ export default async function AdminQuestionBankPage({ searchParams }: PageProps)
   // 关键词口径与题库浏览页保持一致（src/app/questions/[subject]/[category]/page.tsx）：
   // 标题 / 题组正文 / 来源（试卷名）/ 标签，任一命中即算
   const where: Prisma.QuestionGroupWhereInput = {
+    reviewStatus: { not: "archived" },
     ...(subject !== "all" ? { subject } : {}),
     ...(category !== "all" ? { category } : {}),
     ...(keyword
@@ -125,6 +126,9 @@ export default async function AdminQuestionBankPage({ searchParams }: PageProps)
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button asChild size="sm" className="bg-brand text-brand-foreground hover:bg-brand/90">
+            <Link href="/admin/questions/paper-reviews">试卷审核</Link>
+          </Button>
           <Button asChild variant="outline" size="sm">
             <Link href="/admin/questions/logs">修改记录</Link>
           </Button>

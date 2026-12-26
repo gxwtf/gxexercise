@@ -28,7 +28,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     where: { id },
     include: { groupItems: { include: { question: true }, orderBy: { orderIndex: "asc" } } },
   })
-  if (!group) return NextResponse.json({ error: "题组不存在" }, { status: 404 })
+  if (!group || group.reviewStatus !== "approved") return NextResponse.json({ error: "题组不存在" }, { status: 404 })
 
   const item = group.groupItems[index - 1]
   if (!item) return NextResponse.json({ error: "题目不存在" }, { status: 404 })

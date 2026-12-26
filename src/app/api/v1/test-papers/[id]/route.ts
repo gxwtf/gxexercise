@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: RouteContext) {
       include: { paperItems: { orderBy: { orderIndex: "asc" } } },
     })
 
-    if (!paper) {
+    if (!paper || paper.reviewStatus !== "approved") {
       return NextResponse.json(
         { success: false, error: "套卷不存在" },
         { status: 404 },
@@ -44,7 +44,7 @@ export async function GET(request: Request, { params }: RouteContext) {
     const [groups, questions] = await Promise.all([
       groupIds.length
         ? prisma.questionGroup.findMany({
-            where: { id: { in: groupIds } },
+            where: { id: { in: groupIds }, reviewStatus: "approved" },
             include: {
               groupItems: {
                 include: { question: true },
@@ -54,7 +54,7 @@ export async function GET(request: Request, { params }: RouteContext) {
           })
         : Promise.resolve([]),
       questionIds.length
-        ? prisma.question.findMany({ where: { id: { in: questionIds } } })
+        ? prisma.question.findMany({ where: { id: { in: questionIds }, reviewStatus: "approved" } })
         : Promise.resolve([]),
     ])
 

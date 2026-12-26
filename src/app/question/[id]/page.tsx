@@ -42,7 +42,7 @@ async function QuestionPageContent({ id }: { id: string }) {
     }
   });
 
-  if (!questionGroup) {
+  if (!questionGroup || questionGroup.reviewStatus !== "approved") {
     notFound();
   }
 

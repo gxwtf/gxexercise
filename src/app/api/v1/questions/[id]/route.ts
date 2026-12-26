@@ -32,7 +32,7 @@ export async function GET(request: Request, { params }: RouteContext) {
       },
     })
 
-    if (!group) {
+    if (!group || group.reviewStatus !== "approved") {
       return NextResponse.json(
         { success: false, error: "题组不存在" },
         { status: 404 },

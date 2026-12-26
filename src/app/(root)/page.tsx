@@ -56,10 +56,10 @@ export default async function RootPage() {
     { rows: studyTop },
     { rows: scoreTop },
   ] = await Promise.all([
-    prisma.testPaper.count(),
-    prisma.question.count(),
-    prisma.testPaper.groupBy({ by: ["subject"], _count: { id: true } }),
-    prisma.questionGroup.groupBy({ by: ["subject"], _count: { id: true } }),
+    prisma.testPaper.count({ where: { reviewStatus: "approved" } }),
+    prisma.question.count({ where: { reviewStatus: "approved" } }),
+    prisma.testPaper.groupBy({ by: ["subject"], where: { reviewStatus: "approved" }, _count: { id: true } }),
+    prisma.questionGroup.groupBy({ by: ["subject"], where: { reviewStatus: "approved" }, _count: { id: true } }),
     getLeaderboard({ period: "week", metric: "count", limit: 5 }),
     getLeaderboard({ period: "week", metric: "score", limit: 5 }),
   ])
@@ -78,6 +78,7 @@ export default async function RootPage() {
   // 每科各题型的题数（卡片角标用）
   const typeRows = await prisma.question.groupBy({
     by: ["subject", "questionType"],
+    where: { reviewStatus: "approved" },
     _count: { _all: true },
   })
   const typeCountMap = new Map<string, Record<string, number>>()
@@ -96,7 +97,7 @@ export default async function RootPage() {
   const latestRows = await Promise.all(
     FULL_SUBJECTS.map((subject) =>
       prisma.testPaper.findFirst({
-        where: { subject },
+        where: { subject, reviewStatus: "approved" },
         orderBy: { createdAt: "desc" },
         select: { id: true, title: true, subject: true, createdAt: true },
       }),

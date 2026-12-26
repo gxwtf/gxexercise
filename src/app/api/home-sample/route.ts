@@ -95,7 +95,7 @@ async function candidatePool(): Promise<Record<string, Bucket>> {
            (q.analysis IS NOT NULL AND length(btrim(q.analysis)) >= 20) AS has_analysis,
            q.content, q.options, q.answer
     FROM "Question" q
-    WHERE q."questionType" = 'single'
+    WHERE q."reviewStatus" = 'approved' AND q."questionType" = 'single'
       AND q.answer ~ '^[A-Da-d]$'
       AND q.source LIKE '%真题%'
       -- 自包含：材料在题组里、题干里没有的题不要（语文阅读类全是这种）
@@ -231,9 +231,10 @@ async function pickQuestion(): Promise<SampleQuestion | null> {
             options: true,
             answer: true,
             analysis: true,
+            reviewStatus: true,
           },
         })
-        if (!q) continue
+        if (!q || q.reviewStatus !== "approved") continue
         const verdict = inspectHomeSample({
           content: q.content,
           options: q.options,
@@ -272,9 +273,9 @@ export async function POST(req: Request) {
     }
     const q = await prisma.question.findUnique({
       where: { id },
-      select: { answer: true, analysis: true, subject: true, category: true },
+      select: { answer: true, analysis: true, subject: true, category: true, reviewStatus: true },
     })
-    if (!q) return NextResponse.json({ error: "题目不存在" }, { status: 404 })
+    if (!q || q.reviewStatus !== "approved") return NextResponse.json({ error: "题目不存在" }, { status: 404 })
     const correctOptionId = String(q.answer || "").trim().toUpperCase()
     if (!OPTION_IDS.includes(correctOptionId)) {
       return NextResponse.json({ error: "该题暂无标准答案" }, { status: 409 })

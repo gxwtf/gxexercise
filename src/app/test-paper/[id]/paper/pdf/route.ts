@@ -28,11 +28,11 @@ export async function GET(_request: Request, { params }: RouteContext) {
     where: { id },
     include: { paperItems: { orderBy: { orderIndex: "asc" } } },
   })
-  if (!paper) return NextResponse.json({ error: "试卷不存在" }, { status: 404 })
+  if (!paper || paper.reviewStatus !== "approved") return NextResponse.json({ error: "试卷不存在" }, { status: 404 })
 
   const groupIds = paper.paperItems.map((item) => item.itemId)
   const groups = await prisma.questionGroup.findMany({
-    where: { id: { in: groupIds } },
+    where: { id: { in: groupIds }, reviewStatus: "approved" },
     include: { groupItems: { include: { question: true }, orderBy: { orderIndex: "asc" } } },
   })
   const groupMap = new Map(groups.map((group) => [group.id, group]))

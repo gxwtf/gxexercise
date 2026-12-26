@@ -33,7 +33,7 @@ export default async function TestPaperPage({ params }: PageProps) {
     },
   })
 
-  if (!testPaper) {
+  if (!testPaper || testPaper.reviewStatus !== "approved") {
     notFound()
   }
 

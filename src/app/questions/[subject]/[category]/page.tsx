@@ -85,7 +85,7 @@ export default async function SubjectCategoryPage({ params, searchParams }: Page
   if (Object.keys(districtWhere).length) and.push(districtWhere);
 
   if (isTestPaperCategory) {
-    const where: Record<string, unknown> = { subject: subjectName, ...catWhere };
+    const where: Record<string, unknown> = { subject: subjectName, reviewStatus: "approved", ...catWhere };
     if (yearFilter !== "all") where.year = Number(yearFilter);
     if (gradeFilter !== "all") where.grade = gradeFilter;
     if (keyword) {
@@ -116,13 +116,13 @@ export default async function SubjectCategoryPage({ params, searchParams }: Page
         },
       }),
       prisma.testPaper.findMany({
-        where: { subject: subjectName },
+        where: { subject: subjectName, reviewStatus: "approved" },
         select: { year: true },
         distinct: ["year"],
         orderBy: { year: "desc" },
       }),
       prisma.testPaper.findMany({
-        where: { subject: subjectName },
+        where: { subject: subjectName, reviewStatus: "approved" },
         select: { grade: true },
         distinct: ["grade"],
       }),
@@ -148,7 +148,7 @@ export default async function SubjectCategoryPage({ params, searchParams }: Page
     );
   }
 
-  const where: Record<string, unknown> = { subject: subjectName, category: categoryName, ...catWhere };
+  const where: Record<string, unknown> = { subject: subjectName, category: categoryName, reviewStatus: "approved", ...catWhere };
   if (yearFilter !== "all") {
     and.push({ groupItems: { some: { question: { year: Number(yearFilter) } } } });
   }
@@ -191,13 +191,13 @@ export default async function SubjectCategoryPage({ params, searchParams }: Page
       },
     }),
     prisma.question.findMany({
-      where: { subject: subjectName },
+      where: { subject: subjectName, reviewStatus: "approved" },
       select: { year: true },
       distinct: ["year"],
       orderBy: { year: "desc" },
     }),
     prisma.question.findMany({
-      where: { subject: subjectName },
+      where: { subject: subjectName, reviewStatus: "approved" },
       select: { grade: true },
       distinct: ["grade"],
     }),
