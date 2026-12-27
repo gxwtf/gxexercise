@@ -490,6 +490,11 @@
   border-bottom: 1px solid var(--border);
   padding-bottom: 0.35rem;
   margin-bottom: 0.75rem;
+  /* 题组标题栏与「编辑题目 ↗」在组内滚动时保持可见 */
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--background);
 }
 /* 质量门提示点击跳题：目标题卡 / 题组高亮闪烁 */
 .paper-review-content .rv-jump-highlight {
