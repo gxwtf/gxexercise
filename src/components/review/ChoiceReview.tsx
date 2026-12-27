@@ -44,13 +44,12 @@ export function ChoiceReview({ options, correctAnswer, userAnswer }: ChoiceRevie
         if (isCorrect && isSelected) {
           style =
             "border-green-500 bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300"
-        } else if (!isCorrect && isSelected) {
+        } else if (isSelected && !isCorrectOption) {
+          // 多选部分选对时按选项逐个着色：选中的错项标红
           style =
             "border-red-500 bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
-        } else if (!isCorrect && isCorrectOption) {
-          style =
-            "border-green-500 bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300"
-        } else if (userAnswer === null && isCorrectOption) {
+        } else if (isCorrectOption) {
+          // 正确选项（无论是否选中、整体是否全对）都标绿
           style =
             "border-green-500 bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300"
         } else {
