@@ -128,13 +128,15 @@ export function EditLogTable({ rows }: { rows: EditLogRow[] }) {
             const fields = changes
               ? Object.keys(changes).sort((a, b) => fieldRank(a) - fieldRank(b))
               : []
-            // 题组日志点进该题组；单题日志点进它所属的题组（没有所属题组就只能纯文本）
+            // 题组日志点进该题组；单题日志点进它所属的题组；试卷日志点进试卷管理页
             const href =
-              row.targetType === "group"
-                ? `/admin/questions/${row.targetId}`
-                : row.groupId
-                  ? `/admin/questions/${row.groupId}`
-                  : null
+              row.targetType === "paper"
+                ? `/admin/papers/${row.targetId}`
+                : row.targetType === "group"
+                  ? `/admin/questions/${row.targetId}`
+                  : row.groupId
+                    ? `/admin/questions/${row.groupId}`
+                    : null
             return (
               <TableRow key={row.id} className="transition-colors hover:bg-muted/50">
                 <TableCell className="whitespace-nowrap align-top text-muted-foreground">

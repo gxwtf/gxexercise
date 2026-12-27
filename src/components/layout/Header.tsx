@@ -83,6 +83,9 @@ export default function Header() {
               <DropdownMenuItem asChild>
                 <Link href="/admin/questions">题库管理</Link>
               </DropdownMenuItem>
+              <DropdownMenuItem asChild>
+                <Link href="/admin/papers">试卷管理</Link>
+              </DropdownMenuItem>
               {session.admin && (
                 <>
                   <DropdownMenuItem asChild>
@@ -128,6 +131,12 @@ export default function Header() {
             className="text-sm font-medium hover:text-primary"
           >
             题库管理
+          </Link>
+          <Link
+            href="/admin/papers"
+            className="text-sm font-medium hover:text-primary"
+          >
+            试卷管理
           </Link>
           {session.admin && (
             <>

@@ -2,6 +2,7 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { getQuestionBankViewer } from "@/lib/question-bank-auth"
 import Header from "@/components/layout/Header"
+import AdminHeaderGate from "@/components/layout/AdminHeaderGate"
 import { Button } from "@/components/ui/button"
 
 export const dynamic = "force-dynamic"
@@ -45,7 +46,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
 
   return (
     <>
-      <Header />
+      <AdminHeaderGate />
       <main className="flex-1">{children}</main>
     </>
   )

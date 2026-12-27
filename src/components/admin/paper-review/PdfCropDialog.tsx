@@ -36,26 +36,59 @@ interface PdfCropDialogProps {
 
 interface PdfMeta { pages: number; width: number; height: number }
 
+interface Selection {
+  pageIndex: number
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+type DragMode = "new" | "move" | "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw"
+
+interface HandleSpec {
+  id: Exclude<DragMode, "new" | "move">
+  className: string
+}
+
+const HANDLES: HandleSpec[] = [
+  { id: "nw", className: "left-0 top-0 -translate-x-1/2 -translate-y-1/2 cursor-nwse-resize" },
+  { id: "n", className: "left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 cursor-ns-resize" },
+  { id: "ne", className: "right-0 top-0 translate-x-1/2 -translate-y-1/2 cursor-nesw-resize" },
+  { id: "e", className: "right-0 top-1/2 translate-x-1/2 -translate-y-1/2 cursor-ew-resize" },
+  { id: "se", className: "right-0 bottom-0 translate-x-1/2 translate-y-1/2 cursor-nwse-resize" },
+  { id: "s", className: "bottom-0 left-1/2 -translate-x-1/2 translate-y-1/2 cursor-ns-resize" },
+  { id: "sw", className: "bottom-0 left-0 -translate-x-1/2 translate-y-1/2 cursor-nesw-resize" },
+  { id: "w", className: "left-0 top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize" },
+]
+
+const MIN_SELECTION = 0.5
+
 const THUMB_DPI = 55
 const PAGE_DPI = 160
-const DEFAULT_HINT = "默认宽度填满；在 PDF 页面图上按住鼠标左键拖动框选区域，可用右上角 +/− 继续放大（Ctrl+滚轮也可缩放）。"
+const DEFAULT_HINT = "连续滚动翻页；在 PDF 页面图上按住鼠标左键拖动框选区域，可用右上角 +/− 继续放大（Ctrl+滚轮也可缩放）。"
 
 export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, target, performOperation, onApplied }: PdfCropDialogProps) {
   const [meta, setMeta] = React.useState<PdfMeta | null>(null)
   const [metaError, setMetaError] = React.useState<string | null>(null)
   const [pageIndex, setPageIndex] = React.useState(0)
-  const [pageLoaded, setPageLoaded] = React.useState(false)
-  const [pageError, setPageError] = React.useState<string | null>(null)
   const [zoom, setZoom] = React.useState(1)
-  const [selection, setSelection] = React.useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const [selection, setSelection] = React.useState<Selection | null>(null)
   const [hint, setHint] = React.useState<{ text: string; tone?: "error" | "busy" | "ok" }>({ text: DEFAULT_HINT })
   const [busy, setBusy] = React.useState(false)
   const [deleteArmed, setDeleteArmed] = React.useState(false)
   const deleteTimer = React.useRef<number | null>(null)
-  const dragRef = React.useRef<{ x: number; y: number; pointerId: number } | null>(null)
-  const pageImgRef = React.useRef<HTMLImageElement | null>(null)
-  const stageRef = React.useRef<HTMLDivElement | null>(null)
+  const dragRef = React.useRef<{
+    mode: DragMode
+    pageIndex: number
+    startX: number
+    startY: number
+    orig: { x0: number; y0: number; x1: number; y1: number }
+    pointerId: number
+  } | null>(null)
+  const pageImgRefs = React.useRef<Array<HTMLImageElement | null>>([])
   const viewerRef = React.useRef<HTMLDivElement | null>(null)
+  const pendingScrollRef = React.useRef<number | null>(null)
   const [viewerWidth, setViewerWidth] = React.useState(0)
 
   const setHintState = React.useCallback((text: string, tone?: "error" | "busy" | "ok") => setHint({ text, tone }), [])
@@ -86,11 +119,11 @@ export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, t
     let cancelled = false
     setMeta(null)
     setMetaError(null)
-    setPageLoaded(false)
-    setPageError(null)
     setSelection(null)
     setZoom(1)
     setBusy(false)
+    setPageIndex(0)
+    pendingScrollRef.current = null
     resetDeleteArmed()
     setHintState(DEFAULT_HINT)
     fetch(`/api/admin/paper-reviews/${paperId}/pdf/meta`, { cache: "no-store" })
@@ -99,7 +132,9 @@ export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, t
         if (cancelled) return
         if (!data?.ok) throw new Error(data?.error || "读取原卷 PDF 失败")
         setMeta(data as PdfMeta)
-        setPageIndex(guessInitialPage(target, data.pages))
+        const initial = guessInitialPage(target, data.pages)
+        setPageIndex(initial)
+        pendingScrollRef.current = initial
       })
       .catch((e) => { if (!cancelled) setMetaError(e instanceof Error ? e.message : "读取原卷 PDF 失败") })
     return () => { cancelled = true }
@@ -117,21 +152,45 @@ export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, t
     return () => ro.disconnect()
   }, [open, meta])
 
-  const pageSrc = React.useMemo(
-    () => `/api/admin/paper-reviews/${paperId}/pdf/page?page=${pageIndex}&dpi=${PAGE_DPI}&t=${open ? "1" : "0"}`,
-    [paperId, pageIndex, open]
-  )
+  // 打开后滚动到目标题所在页（初始页提示）
+  React.useEffect(() => {
+    if (!open || !meta || pendingScrollRef.current == null) return
+    const idx = pendingScrollRef.current
+    pendingScrollRef.current = null
+    const timer = window.setTimeout(() => {
+      const viewer = viewerRef.current
+      const pageEl = viewer?.querySelector<HTMLElement>(`[data-page-index="${idx}"]`)
+      if (!viewer || !pageEl) return
+      const vr = viewer.getBoundingClientRect()
+      const pr = pageEl.getBoundingClientRect()
+      viewer.scrollTop = Math.max(0, viewer.scrollTop + (pr.top - vr.top) - 12)
+      setPageIndex(idx)
+    }, 120)
+    return () => window.clearTimeout(timer)
+  }, [open, meta])
 
-  const displayWidth = React.useMemo(() => {
-    const img = pageImgRef.current
-    const natural = img?.naturalWidth || 0
-    const vw = Math.max(160, viewerWidth - 52)
-    if (!natural || !vw) return 0
-    return Math.round((natural / natural) * vw * zoom)
-  }, [viewerWidth, zoom, pageSrc, pageLoaded])
+  // Ctrl / ⌘ + 滚轮缩放
+  React.useEffect(() => {
+    if (!open) return
+    const el = viewerRef.current
+    if (!el) return
+    const onWheel = (ev: WheelEvent) => {
+      if (!ev.ctrlKey && !ev.metaKey) return
+      ev.preventDefault()
+      const factor = Math.exp(-ev.deltaY * 0.0015)
+      setZoom((prev) => Math.max(0.5, Math.min(6, Math.round(prev * factor * 100) / 100)))
+    }
+    el.addEventListener("wheel", onWheel, { passive: false })
+    return () => el.removeEventListener("wheel", onWheel)
+  }, [open, meta])
 
-  function pctFromEvent(ev: React.PointerEvent): { x: number; y: number } | null {
-    const img = pageImgRef.current
+  const pageWidth = React.useMemo(() => {
+    const vw = Math.max(160, (viewerWidth || 720) - 52)
+    return Math.max(160, Math.round(vw * zoom))
+  }, [viewerWidth, zoom])
+
+  function pctFromEvent(ev: React.PointerEvent, page: number): { x: number; y: number } | null {
+    const img = pageImgRefs.current[page]
     if (!img) return null
     const r = img.getBoundingClientRect()
     if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) return null
@@ -140,8 +199,8 @@ export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, t
       y: Math.max(0, Math.min(100, ((ev.clientY - r.top) / r.height) * 100)),
     }
   }
-  function pctClamped(ev: React.PointerEvent): { x: number; y: number } {
-    const img = pageImgRef.current
+  function pctClamped(ev: React.PointerEvent, page: number): { x: number; y: number } {
+    const img = pageImgRefs.current[page]
     if (!img) return { x: 0, y: 0 }
     const r = img.getBoundingClientRect()
     return {
@@ -150,27 +209,75 @@ export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, t
     }
   }
 
-  function onPointerDown(ev: React.PointerEvent<HTMLDivElement>) {
-    if (busy || !pageLoaded || ev.button !== 0) return
-    const p = pctFromEvent(ev)
+  function onPointerDown(ev: React.PointerEvent<HTMLDivElement>, page: number) {
+    if (busy || ev.button !== 0) return
+    const p = pctFromEvent(ev, page)
     if (!p) return
     ev.preventDefault()
-    dragRef.current = { x: p.x, y: p.y, pointerId: ev.pointerId }
-    setSelection({ x0: p.x, y0: p.y, x1: p.x, y1: p.y })
+    dragRef.current = {
+      mode: "new",
+      pageIndex: page,
+      startX: p.x,
+      startY: p.y,
+      orig: { x0: p.x, y0: p.y, x1: p.x, y1: p.y },
+      pointerId: ev.pointerId,
+    }
+    setPageIndex(page)
+    setSelection({ pageIndex: page, x0: p.x, y0: p.y, x1: p.x, y1: p.y })
     try { ev.currentTarget.setPointerCapture(ev.pointerId) } catch {}
   }
+
+  function beginSelectionDrag(ev: React.PointerEvent<HTMLElement>, page: number, mode: Exclude<DragMode, "new">, base: Selection) {
+    if (busy || ev.button !== 0) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    const p = pctClamped(ev, page)
+    dragRef.current = {
+      mode,
+      pageIndex: page,
+      startX: p.x,
+      startY: p.y,
+      orig: { x0: base.x0, y0: base.y0, x1: base.x1, y1: base.y1 },
+      pointerId: ev.pointerId,
+    }
+    setPageIndex(page)
+    try { ev.currentTarget.setPointerCapture(ev.pointerId) } catch {}
+  }
+
   function onPointerMove(ev: React.PointerEvent<HTMLDivElement>) {
     if (!dragRef.current) return
     ev.preventDefault()
     const d = dragRef.current
-    const p = pctClamped(ev)
-    setSelection({
-      x0: Math.min(d.x, p.x), y0: Math.min(d.y, p.y),
-      x1: Math.max(d.x, p.x), y1: Math.max(d.y, p.y),
-    })
+    const p = pctClamped(ev, d.pageIndex)
+    if (d.mode === "new") {
+      setSelection({
+        pageIndex: d.pageIndex,
+        x0: Math.min(d.startX, p.x), y0: Math.min(d.startY, p.y),
+        x1: Math.max(d.startX, p.x), y1: Math.max(d.startY, p.y),
+      })
+      return
+    }
+    if (d.mode === "move") {
+      const w = d.orig.x1 - d.orig.x0
+      const h = d.orig.y1 - d.orig.y0
+      const nx = Math.min(100 - w, Math.max(0, d.orig.x0 + (p.x - d.startX)))
+      const ny = Math.min(100 - h, Math.max(0, d.orig.y0 + (p.y - d.startY)))
+      setSelection({ pageIndex: d.pageIndex, x0: nx, y0: ny, x1: nx + w, y1: ny + h })
+      return
+    }
+    // 四角 / 四边手柄：只移动对应的边，限制在页面内并保持最小尺寸
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+    let { x0, y0, x1, y1 } = d.orig
+    if (d.mode.includes("w")) x0 = clamp(p.x, 0, d.orig.x1 - MIN_SELECTION)
+    if (d.mode.includes("e")) x1 = clamp(p.x, d.orig.x0 + MIN_SELECTION, 100)
+    if (d.mode.includes("n")) y0 = clamp(p.y, 0, d.orig.y1 - MIN_SELECTION)
+    if (d.mode.includes("s")) y1 = clamp(p.y, d.orig.y0 + MIN_SELECTION, 100)
+    setSelection({ pageIndex: d.pageIndex, x0, y0, x1, y1 })
   }
+
   function onPointerUp(ev: React.PointerEvent<HTMLDivElement>) {
     if (!dragRef.current) return
+    const d = dragRef.current
     dragRef.current = null
     try { ev.currentTarget.releasePointerCapture(ev.pointerId) } catch {}
     setSelection((s) => {
@@ -178,26 +285,44 @@ export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, t
         setHintState("框选太小了，请重新拖动框选。", "error")
         return null
       }
-      if (s) setHintState("已框选区域，可点确认；重新拖动可重新框选。")
+      if (s) {
+        setHintState(
+          d.mode === "new"
+            ? `已框选第 ${s.pageIndex + 1} 页区域，可拖动边角调整；确认后插入。`
+            : `已调整第 ${s.pageIndex + 1} 页框选区域，可点确认。`
+        )
+      }
       return s
     })
+  }
+
+  function updateCurrentPage() {
+    const el = viewerRef.current
+    if (!el) return
+    const containerTop = el.getBoundingClientRect().top
+    const pages = el.querySelectorAll<HTMLElement>("[data-page-index]")
+    let current = 0
+    for (let i = 0; i < pages.length; i += 1) {
+      if (pages[i].getBoundingClientRect().top - containerTop <= 40) current = i
+      else break
+    }
+    setPageIndex((prev) => (prev === current ? prev : current))
   }
 
   function selectPage(idx: number) {
     if (busy || !meta) return
     if (idx < 0 || idx >= meta.pages) idx = 0
     setPageIndex(idx)
-    setSelection(null)
-    setPageLoaded(false)
-    setPageError(null)
-    setHintState(DEFAULT_HINT)
+    const viewer = viewerRef.current
+    const pageEl = viewer?.querySelector<HTMLElement>(`[data-page-index="${idx}"]`)
+    if (!viewer || !pageEl) return
+    const vr = viewer.getBoundingClientRect()
+    const pr = pageEl.getBoundingClientRect()
+    viewer.scrollTo({ top: Math.max(0, viewer.scrollTop + (pr.top - vr.top) - 12), behavior: "smooth" })
   }
 
   function adjustZoom(next: number) {
     setZoom(Math.max(0.5, Math.min(6, Math.round(next * 100) / 100)))
-    requestAnimationFrame(() => {
-      // 保持百分比选区，不重置
-    })
   }
 
   async function runOperation(payload: Record<string, unknown>, successHint: string) {
@@ -227,12 +352,13 @@ export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, t
       optionId: target.optionId,
       field: target.field,
     }
+    const rect = { x0: selection.x0, y0: selection.y0, x1: selection.x1, y1: selection.y1 }
     if (mode === "add") {
-      void runOperation({ action: "add", label: target.label, target: baseTarget, pageIndex, rect: selection }, "已添加图片")
+      void runOperation({ action: "add", label: target.label, target: baseTarget, pageIndex: selection.pageIndex, rect }, "已添加图片")
     } else {
       void runOperation({
         action: "replace", label: target.label, target: baseTarget,
-        oldImage: target.oldImage, occurrence: target.occurrence, pageIndex, rect: selection,
+        oldImage: target.oldImage, occurrence: target.occurrence, pageIndex: selection.pageIndex, rect,
       }, "已替换图片")
     }
   }
@@ -256,7 +382,6 @@ export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, t
     void runOperation({ action: "reorder", label: target.label, target: baseTarget, oldImage: target.oldImage, occurrence: target.occurrence, direction }, direction === "up" ? "已与上一张图片交换位置" : "已与下一张图片交换位置")
   }
 
-  const pageWidth = meta && pageImgRef.current ? undefined : undefined
   const canUp = mode === "replace" && !!target && target.imgIndex > 0
   const canDown = mode === "replace" && !!target && target.imgIndex < target.imgTotal - 1
   const hintClass = hint.tone === "error" ? "text-destructive" : hint.tone === "ok" ? "text-green-700 dark:text-green-400" : hint.tone === "busy" ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"
@@ -334,48 +459,62 @@ export function PdfCropDialog({ open, onOpenChange, paperId, paperTitle, mode, t
               ))
             )}
           </aside>
-          <div ref={viewerRef} className="relative min-h-0 overflow-auto bg-muted/40 p-5 text-center">
-            {pageError ? (
-              <div className="py-16 text-sm text-destructive">{pageError}</div>
+          <div ref={viewerRef} onScroll={updateCurrentPage} className="relative min-h-0 overflow-auto bg-muted/40 p-5 text-center">
+            {metaError ? (
+              <div className="py-16 text-sm text-destructive">{metaError}</div>
+            ) : !meta ? (
+              <div className="py-16 text-sm text-muted-foreground">加载中…</div>
             ) : (
-              <div
-                ref={stageRef}
-                className="relative inline-block max-w-none touch-none select-none align-top leading-none"
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  key={pageSrc}
-                  ref={pageImgRef}
-                  src={pageSrc}
-                  alt={`原卷 PDF 第 ${pageIndex + 1} 页`}
-                  draggable={false}
-                  className={cn(
-                    "block h-auto max-w-none cursor-crosshair bg-background shadow-[0_4px_20px_rgba(0,0,0,0.25)]",
-                    !pageLoaded && "opacity-0"
-                  )}
-                  style={{ width: displayWidth ? `${displayWidth}px` : zoom === 1 ? "100%" : undefined }}
-                  onLoad={() => { setPageLoaded(true); setPageError(null) }}
-                  onError={() => { setPageLoaded(false); setPageError("PDF 页面加载失败，请检查原卷 PDF 是否存在") }}
-                />
-                {selection && pageLoaded ? (
+              <div className="flex flex-col items-center gap-5" style={{ width: "max-content", minWidth: "100%" }}>
+                {Array.from({ length: meta.pages }, (_, i) => (
                   <div
-                    className="pointer-events-none absolute border-2 border-dashed border-blue-500 bg-blue-500/20"
-                    style={(() => {
-                      const r = pageImgRef.current?.getBoundingClientRect()
-                      const sr = stageRef.current?.getBoundingClientRect()
-                      if (!r || !sr) return undefined
-                      const x0 = r.left + (selection.x0 / 100) * r.width
-                      const x1 = r.left + (selection.x1 / 100) * r.width
-                      const y0 = r.top + (selection.y0 / 100) * r.height
-                      const y1 = r.top + (selection.y1 / 100) * r.height
-                      return { left: x0 - sr.left, top: y0 - sr.top, width: Math.max(0, x1 - x0), height: Math.max(0, y1 - y0) }
-                    })()}
-                  />
-                ) : null}
+                    key={i}
+                    data-page-index={i}
+                    className="relative inline-block max-w-none flex-none touch-none select-none align-top leading-none"
+                    style={{ width: pageWidth }}
+                    onPointerDown={(ev) => onPointerDown(ev, i)}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={onPointerUp}
+                    onPointerCancel={onPointerUp}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      ref={(el) => { pageImgRefs.current[i] = el }}
+                      src={`/api/admin/paper-reviews/${paperId}/pdf/page?page=${i}&dpi=${PAGE_DPI}`}
+                      alt={`原卷 PDF 第 ${i + 1} 页`}
+                      width={meta.width || undefined}
+                      height={meta.height || undefined}
+                      loading={i <= 1 ? "eager" : "lazy"}
+                      draggable={false}
+                      className="block h-auto w-full cursor-crosshair bg-background shadow-[0_4px_20px_rgba(0,0,0,0.25)]"
+                    />
+                    {selection && selection.pageIndex === i ? (
+                      <div
+                        data-crop-selection
+                        className="absolute cursor-move border-2 border-dashed border-brand bg-brand/15"
+                        style={{
+                          left: `${selection.x0}%`,
+                          top: `${selection.y0}%`,
+                          width: `${Math.max(0, selection.x1 - selection.x0)}%`,
+                          height: `${Math.max(0, selection.y1 - selection.y0)}%`,
+                        }}
+                        onPointerDown={(ev) => beginSelectionDrag(ev, i, "move", selection)}
+                      >
+                        {HANDLES.map((handle) => (
+                          <span
+                            key={handle.id}
+                            data-crop-handle={handle.id}
+                            className={cn(
+                              "absolute size-2.5 touch-none rounded-full border border-brand bg-background shadow-sm",
+                              handle.className
+                            )}
+                            onPointerDown={(ev) => beginSelectionDrag(ev, i, handle.id, selection)}
+                          />
+                        ))}
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
               </div>
             )}
           </div>

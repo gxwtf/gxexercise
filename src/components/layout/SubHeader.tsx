@@ -128,6 +128,7 @@ export default function SubHeader({
           <div className="flex flex-col gap-2">
             <span className="text-sm font-medium text-muted-foreground">管理</span>
             <Link href="/admin/questions" className="pl-3 text-sm font-medium hover:text-primary">题库管理</Link>
+            <Link href="/admin/papers" className="pl-3 text-sm font-medium hover:text-primary">试卷管理</Link>
             {session.admin && (
               <>
                 <Link href="/admin/questions/reviewers" className="pl-3 text-sm font-medium hover:text-primary">题目审核管理</Link>

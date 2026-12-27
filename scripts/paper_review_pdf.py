@@ -3,7 +3,8 @@
   meta <pdf>                               -> JSON {pages,width,height}
   page <pdf> <pageIndex> <dpi>             -> PNG 写到 stdout
   crop <pdf> <pageIndex> <x0> <y0> <x1> <y1> (百分比 0-100) -> SVG 写到 stdout
-crop 会按 PDF 实际绘制对象包围盒自动裁掉空白（位图/矢量/文字转曲，SVG 约 4px/pt 显示）。
+crop 会按 PDF 实际绘制对象包围盒自动裁掉空白（位图/矢量/文字转曲；输出 SVG 的显示尺寸由
+scripts/svg_metrics.py 按统一规则计算，避免与自动提取图差距过大或把低清位图放大发虚）。
 """
 import json
 import math
@@ -19,9 +20,10 @@ except Exception:
         print(json.dumps({"ok": False, "error": f"PyMuPDF 不可用: {e}"}), file=sys.stderr)
         sys.exit(1)
 
+from svg_metrics import normalize_svg_text
+
 CONTENT_OP_KINDS = {'fill-text', 'stroke-text', 'fill-path', 'stroke-path', 'fill-image', 'fill-shade'}
 PAD_PT = 2.0
-SCALE = 4.0
 
 
 def content_bbox(page, clip):
@@ -54,6 +56,82 @@ def content_bbox(page, clip):
     return union
 
 
+def _is_background_drawing(d, page_rect):
+    """跳过整页白底/边框等背景绘制，避免框选任意位置都被扩到整页。"""
+    rect = fitz.Rect(d.get('rect', (0, 0, 0, 0)))
+    fill = d.get('fill')
+    color = d.get('color')
+    if fill and not color and all(c >= 0.98 for c in fill):
+        return True
+    if rect.width >= page_rect.width * 0.98 and rect.height >= page_rect.height * 0.98 and not color:
+        return True
+    return False
+
+
+def expand_clip_to_full_elements(page, clip):
+    """框选区域选中「所有与选区相交的元素」，并把每个元素完整包围盒并入裁剪范围。
+
+    例如只框选了图片的一部分，也会把整张图片完整加进去；矢量路径、文字词同理。
+    返回 None 表示选区没有命中任何元素。
+    """
+    page_rect = page.rect
+    selected = []
+    clip = fitz.Rect(clip)
+
+    def hit(r):
+        try:
+            inter = clip & r
+        except Exception:
+            return False
+        return (not inter.is_empty) and inter.get_area() > 0.01
+
+    # 1) 位图：命中局部 → 整张图
+    try:
+        for info in page.get_image_info(xrefs=True):
+            r = fitz.Rect(info.get('bbox', (0, 0, 0, 0)))
+            if r.is_empty or r.is_infinite:
+                continue
+            if hit(r):
+                selected.append(r & page_rect)
+    except Exception:
+        pass
+
+    # 2) 矢量绘制元素：命中局部 → 整条路径的包围盒
+    try:
+        for d in page.get_drawings():
+            r = fitz.Rect(d.get('rect', (0, 0, 0, 0)))
+            if r.is_empty or r.is_infinite or _is_background_drawing(d, page_rect):
+                continue
+            if hit(r):
+                selected.append(r & page_rect)
+    except Exception:
+        pass
+
+    # 3) 文字：按词粒度命中（框到某个词的一部分 → 整个词）
+    try:
+        for w in page.get_text('words'):
+            if len(w) < 5 or not str(w[4]).strip():
+                continue
+            r = fitz.Rect(w[0], w[1], w[2], w[3])
+            if r.is_empty or r.is_infinite:
+                continue
+            if hit(r):
+                selected.append(r & page_rect)
+    except Exception:
+        pass
+
+    selected = [r for r in selected if not r.is_empty and not r.is_infinite and r.width > 0 and r.height > 0]
+    if not selected:
+        return None
+    union = fitz.Rect(selected[0])
+    for r in selected[1:]:
+        union |= r
+    union &= page_rect
+    if union.is_empty or union.width < 2 or union.height < 2:
+        return None
+    return union
+
+
 def make_crop_svg(pdf_path, page_index, x0, y0, x1, y1):
     if not all(0 <= v <= 100 for v in (x0, y0, x1, y1)):
         raise ValueError('框选坐标必须位于 0–100')
@@ -73,12 +151,16 @@ def make_crop_svg(pdf_path, page_index, x0, y0, x1, y1):
         if clip.width < 2 or clip.height < 2:
             raise ValueError('框选区域太小')
         if page.rotation == 0:
-            content = content_bbox(page, clip)
-            if content is None:
-                raise ValueError('框选区域内没有检测到可提取的图片/矢量/文字，请重新框选')
-            trimmed = fitz.Rect(content.x0 - PAD_PT, content.y0 - PAD_PT, content.x1 + PAD_PT, content.y1 + PAD_PT) & clip
-            if trimmed.width >= 2 and trimmed.height >= 2:
-                clip = trimmed
+            snapped = expand_clip_to_full_elements(page, clip)
+            if snapped is not None:
+                clip = snapped
+            else:
+                content = content_bbox(page, clip)
+                if content is None:
+                    raise ValueError('框选区域内没有检测到可提取的图片/矢量/文字，请重新框选')
+                trimmed = fitz.Rect(content.x0 - PAD_PT, content.y0 - PAD_PT, content.x1 + PAD_PT, content.y1 + PAD_PT) & clip
+                if trimmed.width >= 2 and trimmed.height >= 2:
+                    clip = trimmed
         with fitz.open() as tmp:
             tmp.insert_pdf(doc, from_page=page_index, to_page=page_index, links=False, annots=False, widgets=False)
             copy = tmp[0]
@@ -94,16 +176,20 @@ def make_crop_svg(pdf_path, page_index, x0, y0, x1, y1):
             m = re.search(r'<svg\b[^>]*>', svg)
             if not m:
                 raise ValueError('生成的 SVG 无效')
-            head = m.group(0)
-            wm = re.search(r'\bwidth="([0-9.]+)(?:pt|px)?"', head)
-            hm = re.search(r'\bheight="([0-9.]+)(?:pt|px)?"', head)
-            if wm and hm:
-                wpt, hpt = float(wm.group(1)), float(hm.group(1))
-                new_w = max(1, round(wpt * SCALE))
-                new_h = max(1, round(hpt * SCALE))
-                new_head = re.sub(r'\bwidth="[^"]*"', f'width="{new_w}"', head, count=1)
-                new_head = re.sub(r'\bheight="[^"]*"', f'height="{new_h}"', new_head, count=1)
-                svg = svg.replace(head, new_head, 1)
+            try:
+                svg, _ = normalize_svg_text(svg)
+            except Exception:
+                # 极端情况下按物理尺寸兜底（1.35 px/pt）
+                head = m.group(0)
+                wm = re.search(r'\bwidth="([0-9.]+)(?:pt|px)?"', head)
+                hm = re.search(r'\bheight="([0-9.]+)(?:pt|px)?"', head)
+                if wm and hm:
+                    wpt, hpt = float(wm.group(1)), float(hm.group(1))
+                    new_w = max(1, round(wpt * 1.35))
+                    new_h = max(1, round(hpt * 1.35))
+                    new_head = re.sub(r'\bwidth="[^"]*"', f'width="{new_w}"', head, count=1)
+                    new_head = re.sub(r'\bheight="[^"]*"', f'height="{new_h}"', new_head, count=1)
+                    svg = svg.replace(head, new_head, 1)
             return svg.encode('utf-8')
 
 

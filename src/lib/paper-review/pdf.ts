@@ -59,13 +59,14 @@ export function loadSourceMetaMap(): Map<string, ReviewSourceMeta> {
   return map
 }
 
-export function findReviewSourceMeta(title: string): ReviewSourceMeta | null {
+export function findReviewSourceMeta(title: string, fallbackTitle?: string | null): ReviewSourceMeta | null {
   const map = loadSourceMetaMap()
   const hit = map.get(title)
   if (hit) return hit
-  // 兜底：按标题模糊找源 PDF
-  for (const m of map.values()) {
-    if (m.title === title) return m
+  // 试卷管理里改过标题时，用导入时保留下来的来源（原卷名）兜底找源 PDF
+  if (fallbackTitle) {
+    const bySource = map.get(fallbackTitle)
+    if (bySource) return bySource
   }
   return null
 }

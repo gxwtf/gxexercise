@@ -18,6 +18,7 @@ import {
   readJsonObject,
 } from "@/lib/question-bank-validate"
 import { regradeQuestionAcrossGroups, type RegradeQuestionAutoResult } from "@/lib/regrade"
+import { recalcPaperTotalsForGroups, type PaperScoreUpdate } from "@/lib/paper-score"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -136,6 +137,27 @@ export async function PATCH(
       const updated = await tx.question.update({ where: { id }, data })
       // 题组分值 = 单题分值合计（pick-one 取单题满分），改单题分值后同步重算
       const scoreUpdates = await recalcGroupScores(tx, id)
+      // 试卷总分 = 各题组分值合计：题组分值变了，连同包含这些题组的试卷一起重算
+      const memberships = await tx.groupItem.findMany({ where: { questionId: id }, select: { groupId: true } })
+      const paperUpdates: PaperScoreUpdate[] = await recalcPaperTotalsForGroups(
+        tx,
+        memberships.map((item) => item.groupId),
+      )
+      const summaryParts: string[] = []
+      if (scoreUpdates.length) {
+        summaryParts.push(
+          `题组分值自动合计：${scoreUpdates
+            .map((item) => `${item.title} ${item.before} → ${item.after} 分`)
+            .join("；")}`,
+        )
+      }
+      if (paperUpdates.length) {
+        summaryParts.push(
+          `试卷总分自动合计：${paperUpdates
+            .map((item) => `${item.title} ${item.before ?? "—"} → ${item.after} 分`)
+            .join("；")}`,
+        )
+      }
       await writeAdminEditLog(tx, {
         adminId: auth.userId,
         adminName: auth.session.username || null,
@@ -146,11 +168,7 @@ export async function PATCH(
         groupId: groupItem?.groupId ?? null,
         groupTitle: groupItem?.group.title ?? null,
         changes,
-        summary: scoreUpdates.length
-          ? `题组分值自动合计：${scoreUpdates
-              .map((item) => `${item.title} ${item.before} → ${item.after} 分`)
-              .join("；")}`
-          : null,
+        summary: summaryParts.length ? summaryParts.join("；") : null,
         ip,
       })
       return updated

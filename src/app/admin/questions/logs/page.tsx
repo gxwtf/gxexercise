@@ -39,7 +39,7 @@ export default async function AdminQuestionEditLogsPage({ searchParams }: PagePr
     return (Array.isArray(v) ? v[0] : v) ?? ""
   }
   const typeRaw = pick("type")
-  const targetType = typeRaw === "group" || typeRaw === "question" ? typeRaw : "all"
+  const targetType = typeRaw === "group" || typeRaw === "question" || typeRaw === "paper" ? typeRaw : "all"
   const keyword = pick("q").trim()
   const admin = pick("admin").trim()
 

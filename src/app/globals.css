@@ -278,7 +278,7 @@
 
 /* 题目与选项里的插图：限制高度、宽度按比例自适应（不铺满整行） */
 .font-question img {
-  max-height: 18rem;   /* 太高会占满整屏 */
+  max-height: 15rem;   /* 太高会占满整屏；与审核预览统一上限 */
   max-width: 100%;
   width: auto;
   height: auto;
@@ -474,12 +474,12 @@
 
 /* ── 试卷人工审核工作台（PaperReviewWorkspace）渲染内容样式 ───────────── */
 .paper-review-content .rv-paper-section {
-  background: var(--card);
-  color: var(--card-foreground);
-  border: 1px solid var(--border);
-  border-radius: 0.85rem;
-  padding: 0.9rem 1rem;
-  margin-bottom: 0.85rem;
+  background: transparent;
+  color: var(--foreground);
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  margin-bottom: 1.5rem;
 }
 .paper-review-content .rv-section-head {
   display: flex;
@@ -488,11 +488,32 @@
   justify-content: space-between;
   gap: 0.4rem 0.75rem;
   border-bottom: 1px solid var(--border);
-  padding-bottom: 0.5rem;
-  margin-bottom: 0.65rem;
+  padding-bottom: 0.35rem;
+  margin-bottom: 0.75rem;
+}
+/* 质量门提示点击跳题：目标题卡 / 题组高亮闪烁 */
+.paper-review-content .rv-jump-highlight {
+  animation: rv-jump-flash 2.2s ease-out;
+  border-radius: 0.6rem;
+}
+@keyframes rv-jump-flash {
+  0%,
+  28% {
+    box-shadow: 0 0 0 3px var(--brand);
+    background-color: var(--brand-muted);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+}
+.paper-review-content .rv-q-anchor {
+  display: block;
+  height: 0;
+  overflow: hidden;
 }
 .paper-review-content .rv-section-head h2 {
-  font-size: 1.02rem;
+  font-size: 1.1rem;
   font-weight: 700;
   display: flex;
   align-items: center;
@@ -512,7 +533,7 @@
   text-decoration: underline;
 }
 .paper-review-content .rv-md {
-  font-size: 1rem;
+  font-size: 1.04rem;
   line-height: 1.95;
   overflow-wrap: anywhere;
   font-family: "Times New Roman", "SimSun", "宋体", "Songti SC", "STSong", "Noto Serif SC Variable", "Noto Serif SC", serif;
@@ -522,7 +543,7 @@
 }
 .paper-review-content .rv-md img {
   display: block;
-  max-height: 18rem;
+  max-height: 15rem;
   max-width: 100%;
   width: auto;
   height: auto;
@@ -564,26 +585,24 @@
   background: var(--brand-muted);
 }
 .paper-review-content .rv-q-card {
-  border-top: 1px dashed var(--border);
-  padding: 0.75rem 0 0.25rem;
-  margin-top: 0.5rem;
+  border: 0;
+  padding: 0;
+  margin-top: 1.1rem;
 }
 .paper-review-content .rv-q-card:first-of-type {
-  border-top: 0;
-  margin-top: 0;
-  padding-top: 0.1rem;
+  margin-top: 0.25rem;
 }
 .paper-review-content .rv-q-no {
   font-weight: 700;
   color: var(--brand);
-  margin-bottom: 0.2rem;
-  font-size: 0.95rem;
+  margin-bottom: 0.15rem;
+  font-size: 1rem;
 }
 .paper-review-content .rv-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 0.35rem 1.2rem;
-  margin: 0.5rem 0;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.3rem 1.25rem;
+  margin: 0.35rem 0;
 }
 .paper-review-content .rv-opt {
   display: flex;
@@ -591,6 +610,7 @@
   align-items: baseline;
 }
 .paper-review-content .rv-opt-id {
+  font-family: "Times New Roman", "SimSun", "宋体", "Songti SC", "STSong", "Noto Serif SC Variable", "Noto Serif CJK SC", serif;
   font-weight: 600;
   flex: none;
 }
@@ -602,24 +622,26 @@
   display: inline;
 }
 .paper-review-content details.rv-ans-block {
-  margin: 0.5rem 0;
-  border: 1px solid var(--border);
-  border-radius: 0.55rem;
-  padding: 0.38rem 0.65rem;
-  background: var(--muted);
+  margin: 0.35rem 0;
+  border: 0;
+  border-top: 1px dashed var(--border);
+  border-radius: 0;
+  padding: 0.35rem 0 0;
+  background: transparent;
 }
 .paper-review-content details.rv-ans-block summary {
   cursor: pointer;
   font-weight: 600;
   color: var(--muted-foreground);
-  font-size: 0.86rem;
+  font-size: 0.82rem;
 }
 .paper-review-content .rv-ans-list {
-  margin: 0.6rem 0 0.2rem;
-  border: 1px solid var(--border);
-  border-radius: 0.55rem;
-  padding: 0.5rem 0.75rem;
-  background: var(--muted);
+  margin: 0.4rem 0 0.2rem;
+  border: 0;
+  border-top: 1px dashed var(--border);
+  border-radius: 0;
+  padding: 0.4rem 0 0;
+  background: transparent;
 }
 .paper-review-content .rv-ans-list h4 {
   margin: 0.1rem 0 0.4rem;
@@ -648,28 +670,14 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.35rem;
-  margin: 0.4rem 0 0.15rem;
+  gap: 0.3rem;
+  margin: 0.25rem 0 0;
 }
 .paper-review-content .rv-tools-inline {
   margin: 0 0 0.4rem 1.75rem;
 }
-.paper-review-content .rv-add-btn {
-  border: 1px dashed var(--border);
-  background: var(--muted);
-  color: var(--muted-foreground);
-  border-radius: 0.45rem;
-  padding: 0.1rem 0.45rem;
-  font-size: 0.74rem;
-  cursor: pointer;
-  line-height: 1.65;
+.paper-review-content .rv-tools [data-rv-add] {
   font-family: ui-sans-serif, system-ui, sans-serif;
-  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
-}
-.paper-review-content .rv-add-btn:hover {
-  border-color: var(--brand);
-  color: var(--brand);
-  background: var(--brand-muted);
 }
 .paper-review-content .render-fallback {
   border: 1px solid oklch(0.7 0.16 75);

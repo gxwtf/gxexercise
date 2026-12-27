@@ -12,7 +12,7 @@ import rehypeKatex from "rehype-katex"
 import fs from "node:fs"
 import path from "node:path"
 import { prisma } from "@/lib/prisma"
-import { examImageUrlToFile } from "./pdf"
+import { buttonVariants } from "@/components/ui/button"
 
 // Next 16 禁止在 Server Component 模块里静态导入 react-dom/server；改为运行时 require（仍只在 Node 服务端执行）
 const nodeRequire = createRequire(`${process.cwd()}/package.json`)
@@ -194,49 +194,6 @@ function expandBlankTokens(text: string): string {
   return result
 }
 
-// ---- 自动图 / 手动图统一显示宽度（手动 4px/pt；自动 PNG 约 200dpi，乘 1.44 与手动一致） ----
-const AUTO_TO_MANUAL_SCALE = 4.0 / (200 / 72)
-const displayWidthCache = new Map<string, number | null>()
-function imageDisplayWidth(url: string): number | null {
-  if (displayWidthCache.has(url)) return displayWidthCache.get(url) ?? null
-  let result: number | null = null
-  try {
-    if (String(url).includes("_manual_")) { displayWidthCache.set(url, null); return null }
-    const local = examImageUrlToFile(url)
-    if (local && fs.existsSync(local)) {
-      const ext = path.extname(local).toLowerCase()
-      if (ext === ".svg") {
-        const head = fs.readFileSync(local, "utf-8").slice(0, 4000)
-        const vm = head.match(/viewBox="\s*[-0-9.]+[ ,]+[-0-9.]+[ ,]+([0-9.]+)[ ,]+([0-9.]+)\s*"/)
-        if (vm) {
-          const w = Number(vm[1])
-          if (Number.isFinite(w) && w > 0) result = Math.max(1, Math.round(w * 4))
-        } else {
-          const wm = head.match(/<svg\b[^>]*\bwidth="([0-9.]+)/)
-          if (wm) {
-            const w = Number(wm[1])
-            if (Number.isFinite(w) && w > 0) result = Math.max(1, Math.round(w * AUTO_TO_MANUAL_SCALE))
-          }
-        }
-      } else if (ext === ".png") {
-        const buf = Buffer.alloc(24)
-        const fd = fs.openSync(local, "r")
-        try {
-          fs.readSync(fd, buf, 0, 24, 0)
-          if (buf.toString("ascii", 1, 4) === "PNG") {
-            const w = buf.readUInt32BE(16)
-            if (w > 0) result = Math.max(1, Math.round(w * AUTO_TO_MANUAL_SCALE))
-          }
-        } finally {
-          fs.closeSync(fd)
-        }
-      }
-    }
-  } catch {}
-  displayWidthCache.set(url, result)
-  return result
-}
-
 function scanImages(raw: string) {
   const srcs: string[] = []
   const re = /!\[([^\]]*)\]\(([^)]+)\)/g
@@ -277,12 +234,9 @@ async function renderMarkdown(raw: string, meta: RenderMeta): Promise<{ html: st
       const src = String(props.src ?? "")
       const alt = props.alt == null ? "" : String(props.alt)
       const a = pop(src)
-      const w = imageDisplayWidth(a.src)
-      const style = w ? { width: `${w}px`, height: "auto" } : undefined
       return React.createElement("img", {
         src,
         alt,
-        style,
         className: "rv-clickable-img",
         "data-rv-hit": "1",
         "data-rv-title": meta.title,
@@ -348,14 +302,17 @@ function parseGroupNo(title: string): number | null {
   return m ? Number(m[1]) : null
 }
 
+const addButtonClass = buttonVariants({ variant: "outline", size: "sm" })
+
 function addButton(meta: RenderMeta, text: string, suffix = ""): string {
   const label = `${meta.label}${suffix}`
-  return `<button type="button" class="rv-add-btn" data-rv-add="1" data-rv-title="${esc(meta.title)}" data-rv-label="${esc(label)}" data-rv-group="${esc(meta.groupId)}" data-rv-question="${esc(meta.questionId ?? "")}" data-rv-field="${esc(meta.field)}" data-rv-option="${esc(meta.optionId ?? "")}" data-rv-page="${esc(meta.page)}">＋ ${esc(text)}</button>`
+  return `<button type="button" data-slot="button" data-variant="outline" data-size="sm" class="${esc(addButtonClass)}" data-rv-add="1" data-rv-title="${esc(meta.title)}" data-rv-label="${esc(label)}" data-rv-group="${esc(meta.groupId)}" data-rv-question="${esc(meta.questionId ?? "")}" data-rv-field="${esc(meta.field)}" data-rv-option="${esc(meta.optionId ?? "")}" data-rv-page="${esc(meta.page)}">＋ ${esc(text)}</button>`
 }
 
 interface PaperWithGroups {
   id: string
   title: string
+  source?: string
   subject: string
   reviewStatus: string
   groups: {
@@ -377,13 +334,28 @@ interface PaperWithGroups {
   }[]
 }
 
-function loadIssues(title: string): ReviewIssue[] {
+/** 按卷名找自动解析批次里的条目；改过标题时用导入时保留的来源名兜底 */
+function findBatchInfo(title: string, source?: string) {
   try {
     const dir = path.join(process.env.PAPER_REVIEW_AUTO_ROOT || "/home/gxwtf/jingshibang_auto_2021_2025")
     const status = JSON.parse(fs.readFileSync(path.join(dir, "batch-2021-2025-status.json"), "utf-8")) as { papers: Record<string, any> }
-    const info = Object.values(status.papers || {}).find((p: any) => p?.title === title)
-    if (!info) return []
-    const fidelityPath = path.join(dir, String(info.type), String(info.subject), `${title}.fidelity.json`)
+    const entries = Object.values(status.papers || {})
+    const byTitle = entries.find((p: any) => p?.title === title)
+    if (byTitle) return { dir, info: byTitle }
+    if (source) {
+      const bySource = entries.find((p: any) => p?.title === source)
+      if (bySource) return { dir, info: bySource }
+    }
+  } catch {}
+  return null
+}
+
+function loadIssues(title: string, source?: string): ReviewIssue[] {
+  try {
+    const hit = findBatchInfo(title, source)
+    if (!hit) return []
+    const { dir, info } = hit
+    const fidelityPath = path.join(dir, String(info.type), String(info.subject), `${String(info.title)}.fidelity.json`)
     if (!fs.existsSync(fidelityPath)) return []
     const fidelity = JSON.parse(fs.readFileSync(fidelityPath, "utf-8"))
     const issues = Array.isArray(fidelity?.quality_gate?.issues) ? fidelity.quality_gate.issues : []
@@ -400,16 +372,16 @@ function loadIssues(title: string): ReviewIssue[] {
 
 export async function renderReviewPaperFromData(paper: PaperWithGroups): Promise<RenderPaperResult> {
   const title = paper.title
-  const issues = loadIssues(title)
+  const sourceTitle = paper.source
+  const issues = loadIssues(title, sourceTitle)
   let questionCount = 0
   // 题目页码提示（fidelity source_pages 第一页）
   const pageHintByNo = new Map<number, number>()
   try {
-    const dir = path.join(process.env.PAPER_REVIEW_AUTO_ROOT || "/home/gxwtf/jingshibang_auto_2021_2025")
-    const status = JSON.parse(fs.readFileSync(path.join(dir, "batch-2021-2025-status.json"), "utf-8")) as { papers: Record<string, any> }
-    const info = Object.values(status.papers || {}).find((p: any) => p?.title === title)
-    if (info) {
-      const fp = path.join(dir, String(info.type), String(info.subject), `${title}.fidelity.json`)
+    const hit = findBatchInfo(title, sourceTitle)
+    if (hit) {
+      const { dir, info } = hit
+      const fp = path.join(dir, String(info.type), String(info.subject), `${String(info.title)}.fidelity.json`)
       if (fs.existsSync(fp)) {
         const fid = JSON.parse(fs.readFileSync(fp, "utf-8"))
         for (const q of fid?.questions || []) {
@@ -421,6 +393,15 @@ export async function renderReviewPaperFromData(paper: PaperWithGroups): Promise
   } catch {}
 
   const sectionsHtml: string[] = []
+  // 题号锚点去重：同一题号只给第一个匹配元素挂 id，其余靠 data-rv-qno 兜底
+  const usedAnchors = new Set<string>()
+  const claimAnchor = (no: number | null): string | null => {
+    if (no == null) return null
+    const id = `rv-q-${no}`
+    if (usedAnchors.has(id)) return null
+    usedAnchors.add(id)
+    return id
+  }
   for (const group of paper.groups) {
     const shortLabel = group.title.includes("·") ? group.title.slice(group.title.lastIndexOf("·") + 1) : group.title
     const groupNo = parseGroupNo(shortLabel) ?? parseGroupNo(group.title)
@@ -435,9 +416,14 @@ export async function renderReviewPaperFromData(paper: PaperWithGroups): Promise
     const parts: string[] = []
     if (groupHtml) {
       parts.push(`<div class="rv-md rv-group-content">${groupHtml}</div>`)
-      parts.push(`<div class="rv-tools">${addButton(contentMeta, "题组 / 实验题图片")}</div>`)
+      parts.push(`<div class="rv-tools">${addButton(contentMeta, "题干图片")}</div>`)
     }
     if (isExperiment) {
+      // 实验题没有独立的题卡：在题组开头放一个题号锚点，质量门提示点击「第 N 题」时能滚到这里
+      if (groupNo != null) {
+        const anchorId = claimAnchor(groupNo)
+        parts.unshift(`<span class="rv-q-anchor"${anchorId ? ` id="${anchorId}"` : ""} data-rv-qno="${groupNo}"></span>`)
+      }
       const answerRows: string[] = []
       for (let qi = 0; qi < group.questions.length; qi += 1) {
         const q = group.questions[qi]
@@ -448,7 +434,7 @@ export async function renderReviewPaperFromData(paper: PaperWithGroups): Promise
         }
         const html = (await renderMarkdown(q.answer || "", meta)).html
         if (!html) continue
-        answerRows.push(`<div class="rv-ans-line" data-rv-qid="${esc(q.id)}"><span class="rv-ans-no">（${qi + 1}）</span><div class="rv-md rv-ans-content">${html}</div></div><div class="rv-tools rv-tools-inline">${addButton(meta, "添加本空答案图片")}</div>`)
+        answerRows.push(`<div class="rv-ans-line" data-rv-qid="${esc(q.id)}"><span class="rv-ans-no">（${qi + 1}）</span><div class="rv-md rv-ans-content">${html}</div></div><div class="rv-tools rv-tools-inline">${addButton(meta, "答案图片")}</div>`)
       }
       if (answerRows.length) parts.push(`<div class="rv-ans-list"><h4>参考答案（按空）</h4>${answerRows.join("")}</div>`)
     } else {
@@ -477,12 +463,13 @@ export async function renderReviewPaperFromData(paper: PaperWithGroups): Promise
         const answerHtml = q.answer ? (await renderMarkdown(q.answer, baseMeta("answer", null, " · 参考答案"))).html : ""
         const analysisHtml = q.analysis ? (await renderMarkdown(q.analysis, baseMeta("analysis", null, " · 解析"))).html : ""
         const tools = `<div class="rv-tools">${addButton(baseMeta("content", null, " · 题干 · 添加图片"), "题干图片")}${addButton(baseMeta("answer", null, " · 参考答案 · 添加图片"), "答案图片")}${addButton(baseMeta("analysis", null, " · 解析 · 添加图片"), "解析图片")}</div>`
-        parts.push(`<article class="rv-q-card" data-rv-qid="${esc(q.id)}" id="rv-q-${displayNo}">
+        const cardAnchor = claimAnchor(displayNo)
+        parts.push(`<article class="rv-q-card" data-rv-qid="${esc(q.id)}" data-rv-qno="${displayNo}"${cardAnchor ? ` id="${cardAnchor}"` : ""}>
           <div class="rv-q-no">${displayNo}</div>
           ${stemHtml ? `<div class="rv-md rv-q-stem">${stemHtml}</div>` : ""}
           ${optsHtml}
           ${answerHtml ? `<details class="rv-ans-block" open><summary>参考答案</summary><div class="rv-md">${answerHtml}</div></details>` : ""}
-          ${analysisHtml ? `<details class="rv-ans-block"><summary>解析</summary><div class="rv-md">${analysisHtml}</div></details>` : ""}
+          ${analysisHtml ? `<details class="rv-ans-block" open><summary>解析</summary><div class="rv-md">${analysisHtml}</div></details>` : ""}
           ${tools}
         </article>`)
       }
@@ -490,7 +477,7 @@ export async function renderReviewPaperFromData(paper: PaperWithGroups): Promise
     sectionsHtml.push(`<section class="rv-paper-section" id="rv-group-${esc(group.id)}">
       <div class="rv-section-head">
         <h2>${esc(shortLabel)}<span class="rv-sec-score">${group.score != null ? `${Math.round(Number(group.score) * 100) / 100} 分` : ""}</span></h2>
-        <a class="rv-edit-link" href="/admin/questions/${esc(group.id)}" target="_blank" rel="noreferrer">编辑题组文字 / 分值 / 标签 ↗</a>
+        <a class="rv-edit-link" href="/admin/questions/${esc(group.id)}?tab=content" target="_blank" rel="noreferrer">编辑题目 ↗</a>
       </div>
       ${parts.join("\n")}
     </section>`)
@@ -533,6 +520,7 @@ export async function renderReviewPaper(paperId: string): Promise<RenderPaperRes
   return renderReviewPaperFromData({
     id: paper.id,
     title: paper.title,
+    source: paper.source,
     subject: paper.subject,
     reviewStatus: paper.reviewStatus,
     groups: orderedGroups,

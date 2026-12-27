@@ -94,12 +94,15 @@ export const EDIT_FIELD_LABELS: Record<string, string> = {
   imageUrl: "封面",
   answerMode: "作答模式",
   year: "年份",
+  duration: "时长",
+  description: "描述",
 }
 
 /** 审计动作 → 中文名 */
 export const ADMIN_EDIT_ACTION_LABELS: Record<string, string> = {
   "update-group": "修改题组",
   "update-question": "修改单题",
+  "update-paper": "修改试卷",
   "upload-cover": "上传封面",
   "pick-cover": "选用候选封面",
   "delete-cover": "移除封面",
@@ -110,8 +113,21 @@ export const ADMIN_EDIT_ACTION_LABELS: Record<string, string> = {
 export const ADMIN_EDIT_TARGET_LABELS: Record<string, string> = {
   group: "题组",
   question: "单题",
+  paper: "试卷",
   reviewer: "审核员",
 }
+
+/** 试卷管理可编辑字段（总分 totalScore 不在其中：由单题分值自动合计） */
+export const PAPER_EDITABLE_FIELDS = [
+  "title",
+  "subject",
+  "source",
+  "grade",
+  "year",
+  "duration",
+  "description",
+  "tags",
+] as const
 
 /** 覆盖的题组字段（顺序即编辑页表单 / 日志展示顺序） */
 export const GROUP_EDITABLE_FIELDS = [

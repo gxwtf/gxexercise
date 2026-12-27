@@ -62,6 +62,18 @@ export type QuestionPatch = {
   source?: string
 }
 
+/** 一次 PATCH 里允许提交的试卷字段（总分不允许手改，不在此列） */
+export type PaperPatch = {
+  title?: string
+  subject?: string
+  source?: string
+  grade?: string | null
+  year?: number | null
+  duration?: number | null
+  description?: string | null
+  tags?: string[]
+}
+
 // ---------- 长度 / 数量上限（与 plan.md 及 schema 的 VarChar 对齐） ----------
 
 const TITLE_MAX = 255
@@ -300,6 +312,32 @@ export function parseQuestionPatch(body: Record<string, unknown>): ValidationRes
     if (has(body, "grade")) patch.grade = nullableText(body.grade, "年级", GRADE_MAX)
     if (has(body, "year")) patch.year = nullableYear(body.year)
     if (has(body, "source")) patch.source = text(body.source, "来源", SOURCE_MAX, true)
+    return { ok: true, data: patch }
+  } catch (error) {
+    if (error instanceof FieldError) return { ok: false, error: error.message }
+    throw error
+  }
+}
+
+/** 校验试卷 PATCH 的请求体（总分由单题分值自动合计，显式拒绝 totalScore） */
+export function parsePaperPatch(body: Record<string, unknown>): ValidationResult<PaperPatch> {
+  try {
+    const patch: PaperPatch = {}
+    if (has(body, "title")) patch.title = text(body.title, "标题", TITLE_MAX)
+    if (has(body, "subject")) patch.subject = enumValue(body.subject, "学科", subjects)
+    if (has(body, "source")) patch.source = text(body.source, "来源", SOURCE_MAX, true)
+    if (has(body, "grade")) patch.grade = nullableText(body.grade, "年级", GRADE_MAX)
+    if (has(body, "year")) patch.year = nullableYear(body.year)
+    if (has(body, "duration")) {
+      const value = body.duration
+      if (value === null || value === undefined) patch.duration = null
+      else if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 1000) {
+        fail("考试时长必须是 1~1000 之间的整数（分钟）")
+      } else patch.duration = value
+    }
+    if (has(body, "description")) patch.description = nullableLongText(body.description, "试卷描述", LONG_TEXT_MAX)
+    if (has(body, "tags")) patch.tags = tagList(body.tags)
+    if (has(body, "totalScore")) throw new FieldError("试卷总分由各题目分值自动合计，不能直接修改")
     return { ok: true, data: patch }
   } catch (error) {
     if (error instanceof FieldError) return { ok: false, error: error.message }

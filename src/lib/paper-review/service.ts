@@ -196,7 +196,7 @@ export type ReviewOperationPayload =
   | { action: "reorder"; target: ReviewTarget; label?: string; oldImage: string; occurrence: number; direction: "up" | "down" }
 
 export async function applyReviewOperation(paperId: string, payload: ReviewOperationPayload): Promise<OperationResult> {
-  const paper = await prisma.testPaper.findUnique({ where: { id: paperId }, select: { id: true, title: true, subject: true } })
+  const paper = await prisma.testPaper.findUnique({ where: { id: paperId }, select: { id: true, title: true, subject: true, source: true } })
   if (!paper) throw new Error("试卷不存在")
   const target = payload.target
   if (!target || typeof target !== "object") throw new Error("缺少操作目标")
@@ -211,7 +211,7 @@ export async function applyReviewOperation(paperId: string, payload: ReviewOpera
   let message = ""
 
   if (payload.action === "replace" || payload.action === "add") {
-    const meta = findReviewSourceMeta(paper.title)
+    const meta = findReviewSourceMeta(paper.title, paper.source)
     if (!meta) throw new Error("找不到该试卷的原卷 PDF / 来源信息")
     const rect = validateRect(payload.rect)
     const pageIndex = Number(payload.pageIndex)
@@ -355,15 +355,13 @@ export async function setReviewPublishStatus(
     return { status: "approved", message: "已通过审核并发布，所有用户现在可以看到这套试卷" }
   }
   if (action === "reopen") {
-    const tSubs = await prisma.testPaperSubmission.count({ where: { testPaperId: paperId } })
-    const gSubs = groupIds.length ? await prisma.questionGroupSubmission.count({ where: { questionGroupId: { in: groupIds } } }) : 0
-    if (tSubs + gSubs > 0) throw new Error("已有用户作答记录，不能撤回为待审核状态")
+    // 发布后允许随时撤回重新进入待审核状态再修改（已有作答记录保留，不删除也不阻止撤回）
     await prisma.$transaction(async (tx) => {
       await tx.testPaper.update({ where: { id: paperId }, data: { reviewStatus: "pending", reviewedBy: null, reviewedAt: null } })
       if (groupIds.length) await tx.questionGroup.updateMany({ where: { id: { in: groupIds } }, data: { reviewStatus: "pending" } })
       if (questionIds.size) await tx.question.updateMany({ where: { id: { in: [...questionIds] } }, data: { reviewStatus: "pending" } })
     })
-    return { status: "pending", message: "已撤回到待审核状态，前台将不再显示" }
+    return { status: "pending", message: "已撤回到待审核状态，前台将不再显示，可继续修改后再发布" }
   }
   throw new Error("未知状态操作")
 }
@@ -376,6 +374,9 @@ export async function listReviewPapers() {
       id: true,
       title: true,
       source: true,
+      subject: true,
+      description: true,
+      tags: true,
       year: true,
       grade: true,
       reviewStatus: true,
@@ -406,6 +407,6 @@ export async function getReviewPaperHeader(paperId: string) {
     },
   })
   if (!paper) return null
-  const meta = findReviewSourceMeta(paper.title)
+  const meta = findReviewSourceMeta(paper.title, paper.source)
   return { ...paper, sourceMeta: meta ? { type: meta.type, subject: meta.subject, sourcePdf: meta.sourcePdf } : null }
 }

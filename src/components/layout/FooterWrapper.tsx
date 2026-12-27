@@ -9,6 +9,7 @@ const HIDDEN_PATTERNS = [
   /^\/test-paper\/[^/]+$/,
   /^\/test-paper\/[^/]+\/practice/,
   /^\/test-paper\/[^/]+\/result/,
+  /^\/admin\/papers\/reviews\/[^/]+$/,
 ];
 
 export default function FooterWrapper() {

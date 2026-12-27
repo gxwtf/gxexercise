@@ -117,7 +117,7 @@ export function QuestionGroupEditor({
   const [draft, setDraft] = React.useState<GroupFormValues>(() => toGroupValues(group))
   const [saving, setSaving] = React.useState(false)
   const [syncKey, setSyncKey] = React.useState(0)
-  const [activeTab, setActiveTab] = React.useState<EditorTabValue>(initialTab ?? "basic")
+  const [activeTab, setActiveTab] = React.useState<EditorTabValue>(initialTab ?? "content")
   const [expandedIds, setExpandedIds] = React.useState<Set<string>>(() => {
     // 深链指定了单题就只展开它（找不到时退回第一题，与原先行为一致）
     const target =
