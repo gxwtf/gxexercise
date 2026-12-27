@@ -23,6 +23,7 @@ import { Badge } from "@/components/ui/badge"
 import { excellentCriteriaText } from "@/lib/excellent-answer-rules"
 import Link from "next/link"
 import { pickOneModeLabel } from "@/lib/pick-one"
+import { normalizeChoiceAnswer } from "@/lib/answer-check"
 import { formatDateTime, round1 } from "@/lib/submission-records"
 
 interface ReviewContentData {
@@ -211,6 +212,32 @@ export function ReviewContent({ data, basePath }: ReviewContentProps) {
         : null
     const hasAnswer = !!(displayUserAnswer && displayUserAnswer.trim())
     const displayCorrectAnswer = isChoiceType ? correctAnswer.toUpperCase() : correctAnswer
+    const correctLetterSet = new Set([...normalizeChoiceAnswer(correctAnswer)])
+    // 选择题答案逐字母着色：选对的字母绿、选错的字母红（与选项卡片一致）
+    const renderChoiceAnswerLetters = (text: string | null) => {
+        if (!isChoiceType || !text) return null
+        const chars = Array.from(text)
+        if (!chars.some((ch) => /[A-Za-z]/.test(ch))) return null
+        return chars.map((ch, idx) =>
+            /[A-Za-z]/.test(ch) ? (
+                <span
+                    key={idx}
+                    className={
+                        correctLetterSet.has(normalizeChoiceAnswer(ch))
+                            ? "text-green-700 dark:text-green-400"
+                            : "text-red-700 dark:text-red-400"
+                    }
+                >
+                    {ch}
+                </span>
+            ) : (
+                <React.Fragment key={idx}>{ch}</React.Fragment>
+            )
+        )
+    }
+    const userAnswerLabel = displayUserAnswer ?? (pickOne?.enabled && !pickOne.isCurrentPicked ? "未选" : "未作答")
+    const userAnswerColored = renderChoiceAnswerLetters(displayUserAnswer)
+    const correctAnswerColored = renderChoiceAnswerLetters(displayCorrectAnswer)
 
     // 左栏材料里是否有「空位」需要按对错着色：生物与历史/地理/政治大题都是「材料内联占位符」
     // （历史/地理/政治的占位符是 <AnswerBox> 大答题框），所以这几个都在里面
@@ -586,11 +613,17 @@ export function ReviewContent({ data, basePath }: ReviewContentProps) {
                             ) : (
                             <p className="text-base">
                                 我的作答：
-                                <span className={isCorrect === null ? "text-muted-foreground font-medium" : isCorrect ? "text-green-700 dark:text-green-400 font-medium" : "text-red-700 dark:text-red-400 font-medium"}>
-                                    {displayUserAnswer ?? (pickOne?.enabled && !pickOne.isCurrentPicked ? "未选" : "未作答")}
-                                </span>
+                                {userAnswerColored ? (
+                                    <span className="font-medium">{userAnswerColored}</span>
+                                ) : (
+                                    <span className={isCorrect === null ? "text-muted-foreground font-medium" : isCorrect ? "text-green-700 dark:text-green-400 font-medium" : "text-red-700 dark:text-red-400 font-medium"}>
+                                        {userAnswerLabel}
+                                    </span>
+                                )}
                                 {"  "}正确答案：
-                                <span className="text-green-700 dark:text-green-400 font-medium">{displayCorrectAnswer}</span>
+                                <span className="font-medium">
+                                    {correctAnswerColored ?? <span className="text-green-700 dark:text-green-400">{displayCorrectAnswer}</span>}
+                                </span>
                                 {"  "}正确率：
                                 <span className="font-medium">{correctRateDisplay}</span>
                                 {"  "}平均得分：
