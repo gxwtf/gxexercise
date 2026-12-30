@@ -5,6 +5,7 @@ import { QuestionOverview } from "@/components/QuestionOverview";
 import { DISTRICT_ZHENTI, isDistrictValue } from "@/constants/districts";
 import { examTypeWhere } from "@/constants/exam-types";
 import { findSourceAnswer } from "@/lib/pdf/find-source-answer";
+import { groupKeywordWhere } from "@/lib/question-group-search";
 
 interface PageProps {
   params: Promise<{
@@ -161,14 +162,7 @@ export default async function SubjectCategoryPage({ params, searchParams }: Page
     });
   }
   if (keyword) {
-    and.push({
-      OR: [
-        { title: { contains: keyword, mode: "insensitive" } },
-        { content: { contains: keyword, mode: "insensitive" } },
-        { source: { contains: keyword, mode: "insensitive" } },
-        { tags: { has: keyword } },
-      ],
-    });
+    and.push(groupKeywordWhere(keyword));
   }
   if (and.length) where.AND = and;
 

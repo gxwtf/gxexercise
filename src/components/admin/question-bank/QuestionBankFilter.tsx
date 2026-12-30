@@ -115,9 +115,9 @@ export function QuestionBankFilter({
           <Input
             value={kw}
             onChange={(e) => setKw(e.target.value)}
-            placeholder="搜索标题 / 标签 / 试卷来源 / 正文"
+            placeholder="搜索标题 / 标签 / 试卷来源 / 正文 / 单题题干与选项"
             className="h-9 w-full sm:w-64"
-            aria-label="搜索标题 / 标签 / 试卷来源 / 正文"
+            aria-label="搜索标题 / 标签 / 试卷来源 / 正文 / 单题题干与选项"
           />
           <Button type="submit" size="sm">
             查询

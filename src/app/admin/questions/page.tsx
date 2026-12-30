@@ -12,6 +12,7 @@ import { questionTypeLabel } from "@/lib/question-bank-meta"
 import { formatDateTime } from "@/lib/submission-records"
 import { SearchX } from "lucide-react"
 import { EmptyState } from "@/components/EmptyState"
+import { groupKeywordWhere } from "@/lib/question-group-search"
 
 export const dynamic = "force-dynamic"
 
@@ -51,22 +52,13 @@ export default async function AdminQuestionBankPage({ searchParams }: PageProps)
   const pageRaw = Number.parseInt(pick("page"), 10)
   const page = Number.isFinite(pageRaw) && pageRaw > 0 ? pageRaw : 1
 
-  // 关键词口径与题库浏览页保持一致（src/app/questions/[subject]/[category]/page.tsx）：
-  // 标题 / 题组正文 / 来源（试卷名）/ 标签，任一命中即算
+  // 关键词口径与题库浏览页共用 lib/question-group-search.ts：
+  // 标题 / 题组正文 / 来源（试卷名）/ 标签，以及组内单题的题干与选项，任一命中即算
   const where: Prisma.QuestionGroupWhereInput = {
     reviewStatus: { not: "archived" },
     ...(subject !== "all" ? { subject } : {}),
     ...(category !== "all" ? { category } : {}),
-    ...(keyword
-      ? {
-          OR: [
-            { title: { contains: keyword, mode: "insensitive" } },
-            { content: { contains: keyword, mode: "insensitive" } },
-            { source: { contains: keyword, mode: "insensitive" } },
-            { tags: { has: keyword } },
-          ],
-        }
-      : {}),
+    ...(keyword ? groupKeywordWhere(keyword) : {}),
   }
 
   const [total, groups] = await Promise.all([

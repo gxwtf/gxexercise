@@ -14,6 +14,7 @@ import {
 } from "@/constants/subjects"
 import { DISTRICTS, DISTRICT_ZHENTI } from "@/constants/districts"
 import { EXAM_TYPE_FILTERS, examTypeWhere } from "@/constants/exam-types"
+import { groupKeywordWhere } from "@/lib/question-group-search"
 
 export const DEFAULT_PAGE_SIZE = 20
 export const MAX_PAGE_SIZE = 100
@@ -101,16 +102,7 @@ export function buildGroupWhere(searchParams: URLSearchParams): Prisma.QuestionG
   }
 
   const keyword = (searchParams.get("q") ?? "").trim()
-  if (keyword) {
-    and.push({
-      OR: [
-        { title: { contains: keyword, mode: "insensitive" } },
-        { content: { contains: keyword, mode: "insensitive" } },
-        { source: { contains: keyword, mode: "insensitive" } },
-        { tags: { has: keyword } },
-      ],
-    })
-  }
+  if (keyword) and.push(groupKeywordWhere(keyword))
 
   const source = (searchParams.get("source") ?? "").trim()
   if (source) and.push({ source: { contains: source, mode: "insensitive" } })
