@@ -1,34 +1,28 @@
 import { prisma } from "@/lib/prisma"
 import { accountAvatarUrl } from "@/lib/avatar-hosts"
 
-import type { LeaderboardMetric, LeaderboardPeriod, LeaderboardRow } from "./leaderboard-shared"
+import {
+  listPeriodKeys,
+  periodRange,
+  periodRangeByKey,
+  type LeaderboardMetric,
+  type LeaderboardPeriod,
+  type LeaderboardRow,
+} from "./leaderboard-shared"
 
 export type { LeaderboardMetric, LeaderboardPeriod, LeaderboardRow }
-export { subjectLabel } from "./leaderboard-shared"
+export { periodRange, periodStartKey, subjectLabel } from "./leaderboard-shared"
 
-/** 北京时间（UTC+8，无夏令时） */
-const TZ_OFFSET_MS = 8 * 60 * 60 * 1000
-
-/** 周期起止（含头不含尾），按北京时间计算 */
-export function periodRange(period: LeaderboardPeriod, now = new Date()): { start: Date; end: Date } {
-  const local = new Date(now.getTime() + TZ_OFFSET_MS)
-  const y = local.getUTCFullYear()
-  const m = local.getUTCMonth()
-  const d = local.getUTCDate()
-
-  let startLocal: number
-  let endLocal: number
-  if (period === "week") {
-    // 周一为一周开始
-    const dow = local.getUTCDay() // 0=周日
-    const diffToMonday = (dow + 6) % 7
-    startLocal = Date.UTC(y, m, d - diffToMonday)
-    endLocal = Date.UTC(y, m, d - diffToMonday + 7)
-  } else {
-    startLocal = Date.UTC(y, m, 1)
-    endLocal = Date.UTC(y, m + 1, 1)
+/** 选定周期的区间：指定 periodStart（期次起始日期键）时取该期，否则取 now 所在周期 */
+function resolveRange(
+  period: LeaderboardPeriod,
+  opts: { now?: Date; periodStart?: string | null }
+): { start: Date; end: Date } {
+  if (opts.periodStart) {
+    const range = periodRangeByKey(period, opts.periodStart)
+    if (range) return range
   }
-  return { start: new Date(startLocal - TZ_OFFSET_MS), end: new Date(endLocal - TZ_OFFSET_MS) }
+  return periodRange(period, opts.now ?? new Date())
 }
 
 /**
@@ -44,9 +38,11 @@ export async function getLeaderboard(opts: {
   subject?: string | null
   limit?: number
   now?: Date
+  /** 期次起始日期键（YYYY-MM-DD），传了即查该往期；不传查当前周期 */
+  periodStart?: string | null
 }): Promise<{ rows: LeaderboardRow[]; start: Date; end: Date }> {
   const { period, metric, subject, limit = 50 } = opts
-  const { start, end } = periodRange(period, opts.now ?? new Date())
+  const { start, end } = resolveRange(period, opts)
   const subj = subject && subject !== "全部" ? subject : ""
 
   const orderBy =
@@ -123,10 +119,12 @@ export async function getMyRank(opts: {
   subject?: string | null
   userId: number
   now?: Date
+  /** 期次起始日期键（YYYY-MM-DD），传了即查该往期；不传查当前周期 */
+  periodStart?: string | null
 }): Promise<MyRank | null> {
   const { period, subject, userId } = opts
   if (!userId) return null
-  const { start, end } = periodRange(period, opts.now ?? new Date())
+  const { start, end } = resolveRange(period, opts)
   const subj = subject && subject !== "全部" ? subject : ""
 
   const rows = await prisma.$queryRawUnsafe<
@@ -174,4 +172,19 @@ export async function getMyRank(opts: {
     rankScore: r.rank_score,
     totalUsers: r.total,
   }
+}
+
+/**
+ * 可选期次（本期 + 往期）：从本期往前枚举到最早一条作答所在周期。
+ * 数据量很小，只查一次最早作答时间，其余用纯函数推导。
+ */
+export async function getLeaderboardPeriodKeys(
+  period: LeaderboardPeriod,
+  now = new Date()
+): Promise<string[]> {
+  const earliest = await prisma.questionSubmission.findFirst({
+    orderBy: { createdAt: "asc" },
+    select: { createdAt: true },
+  })
+  return listPeriodKeys(period, earliest?.createdAt ?? null, now)
 }

@@ -24,6 +24,8 @@ export interface LeaderboardListProps {
   myAvatarUrl?: string | null
   myQuestions?: number | null
   myScore?: number | null
+  /** 无上榜记录时的标题（往期用「该期…」） */
+  emptyTitle?: string
 }
 
 function rankTone(rank: number) {
@@ -50,6 +52,7 @@ export function LeaderboardList({
   myAvatarUrl,
   myQuestions,
   myScore,
+  emptyTitle = "本期暂无上榜记录",
 }: LeaderboardListProps) {
 
   return (
@@ -71,7 +74,7 @@ export function LeaderboardList({
         {rows.length === 0 ? (
           <EmptyState
             icon={<Trophy />}
-            title="本期暂无上榜记录"
+            title={emptyTitle}
             description="完成练习就可以上榜，快去刷题吧。"
           />
         ) : (
