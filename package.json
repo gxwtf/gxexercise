@@ -13,6 +13,7 @@
     "check:reading": "tsx scripts/check-reading-expression.mts",
     "check:essay": "tsx scripts/check-essay-grading.mts",
     "check:source-pdf": "tsx scripts/check-source-pdf.mts",
+    "poster:leaderboard": "node scripts/render-leaderboard-poster.mjs",
     "db:seed": "npx tsx prisma/seed.ts",
     "db:seed-math": "npx tsx prisma/seed-math.ts",
     "db:seed-chinese": "npx tsx prisma/seed-chinese.ts",
