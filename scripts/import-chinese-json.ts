@@ -23,6 +23,7 @@ import path from "node:path";
 import { PrismaClient } from "../src/generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { Pool } from "pg";
+import { chineseGroupTitle } from "../src/lib/chinese-group-title";
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
@@ -369,7 +370,7 @@ async function importOne(
       : Math.round(g.questions.reduce((n, q) => n + (q.score || 0), 0)) || (g.score || 0);
     const group = await prisma.questionGroup.create({
       data: {
-        title: `${title}·${g.category}`,
+        title: chineseGroupTitle(title, g.category, g.title),
         content: g.content || "",
         questionType: g.questionType,
         answerMode: pickOne ? "pick-one" : "all",

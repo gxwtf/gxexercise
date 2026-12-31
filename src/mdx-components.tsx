@@ -13,6 +13,8 @@ interface MathInput2ContextType {
   onInputChange?: (index: number, value: string) => void
   getNextIndex: () => number
   disabled?: boolean
+  /** 题号起点：Input2 的 index 是 0 起的，而 InputDefaultValuesContext 按题号存 */
+  startQuestionNumber: number
 }
 
 const MathInput2Context = React.createContext<MathInput2ContextType | undefined>(undefined)
@@ -21,7 +23,7 @@ export function useMathInput2Context() {
   return React.useContext(MathInput2Context)
 }
 
-export function MathInput2Provider({ children, onInputChange, disabled = false }: { children: React.ReactNode; onInputChange?: (index: number, value: string) => void; disabled?: boolean }) {
+export function MathInput2Provider({ children, onInputChange, disabled = false, startQuestionNumber = 0 }: { children: React.ReactNode; onInputChange?: (index: number, value: string) => void; disabled?: boolean; startQuestionNumber?: number }) {
   const indexRef = React.useRef(0)
   const getNextIndex = React.useCallback(() => {
     const idx = indexRef.current
@@ -30,7 +32,7 @@ export function MathInput2Provider({ children, onInputChange, disabled = false }
   }, [])
 
   return (
-    <MathInput2Context.Provider value={{ onInputChange, getNextIndex, disabled }}>
+    <MathInput2Context.Provider value={{ onInputChange, getNextIndex, disabled, startQuestionNumber }}>
       {children}
     </MathInput2Context.Provider>
   )
@@ -49,7 +51,9 @@ function Input2(props: React.HTMLAttributes<HTMLSpanElement>) {
     }
   }
 
-  const defaultValue = indexRef.current != null ? defaultValues[String(indexRef.current)] : undefined
+  const defaultValue = indexRef.current != null
+    ? defaultValues[String((ctx?.startQuestionNumber ?? 0) + indexRef.current)]
+    : undefined
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (ctx && indexRef.current !== undefined && ctx.onInputChange) {

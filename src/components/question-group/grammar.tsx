@@ -67,7 +67,7 @@ export default function Grammar({ questions, mdxSource, startQuestionNumber = 1,
             indentParagraphs={indentParagraphs}
           >
             <InputDefaultValuesContext.Provider value={inputDefaultValues}>
-              <MathInput2Provider onInputChange={handleInput2Change}>
+              <MathInput2Provider onInputChange={handleInput2Change} startQuestionNumber={startQuestionNumber}>
                 <div>
                   <MDXRemote {...mdxSource} components={components} />
                 </div>
