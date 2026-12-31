@@ -581,7 +581,7 @@ function buildHtml({ data, copy, start, end, now, avatars, logoDataUri }) {
       <div class="brand">
         <div class="logo"><img src="${logoDataUri}" alt=""></div>
         <div>
-          <div class="eyebrow">广学题库 · GUANGXUE QUIZ</div>
+          <div class="eyebrow">广学题库 · GUANGXUE EXERCISE</div>
           <div class="brand-name">广学榜 · ${copy.rankLabel}</div>
         </div>
       </div>
